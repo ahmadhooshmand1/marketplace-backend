@@ -1,10 +1,19 @@
+from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI
 from psycopg import Connection
 
-from src.api.user import router as user_router
-from src.connections.db import get_db
+from src.api.dependencies import get_db
+from src.api.endpoints.v1.user import router as user_router
+from src.connections.postgresql import close_db_pool, open_db_pool
 
-app = FastAPI(title="marketplace Backend API")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    open_db_pool()
+    yield
+    close_db_pool()
+
+
+app = FastAPI(title="marketplace Backend API", lifespan=lifespan)
 
 app.include_router(user_router)
 
