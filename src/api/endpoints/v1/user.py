@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends
 from psycopg import Connection
 
-from src.connections.db import get_db
+from src.api.dependencies import get_db
 from src.schemas.user import (
     LoginRequest,
     LoginResponse,
