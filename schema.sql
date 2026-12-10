@@ -17,6 +17,7 @@ CREATE TABLE user_addresses (
     plaque VARCHAR(20),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+CREATE INDEX idx_user_addresses_user_id ON user_addresses (user_id);
 
 CREATE TABLE booths (
     id BIGSERIAL PRIMARY KEY,
@@ -27,6 +28,7 @@ CREATE TABLE booths (
     description TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+CREATE INDEX idx_booths_user_id ON booths (user_id);
 
 CREATE TABLE products (
     id BIGSERIAL PRIMARY KEY,
@@ -38,6 +40,7 @@ CREATE TABLE products (
     lead_time_days INT DEFAULT 1,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+CREATE INDEX idx_products_booth_id ON products (booth_id);
 
 CREATE TABLE product_reviews (
     id BIGSERIAL PRIMARY KEY,
@@ -47,6 +50,8 @@ CREATE TABLE product_reviews (
     comment TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+CREATE INDEX idx_product_reviews_user_id ON product_reviews (user_id);
+CREATE INDEX idx_product_reviews_product_id ON product_reviews (product_id);
 
 CREATE TABLE coupons (
     id BIGSERIAL PRIMARY KEY,
@@ -56,12 +61,14 @@ CREATE TABLE coupons (
     min_order_amount BIGINT DEFAULT 0,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+CREATE INDEX idx_coupons_booth_id ON coupons (booth_id);
 
 CREATE TABLE carts (
     id BIGSERIAL PRIMARY KEY,
     user_id BIGINT UNIQUE NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+
 
 CREATE TABLE cart_items (
     id BIGSERIAL PRIMARY KEY,
@@ -72,6 +79,7 @@ CREATE TABLE cart_items (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT uq_cart_product UNIQUE (cart_id, product_id)
 );
+CREATE INDEX idx_cart_items_product_id ON cart_items (product_id);
 
 CREATE TABLE orders (
     id BIGSERIAL PRIMARY KEY,
@@ -86,6 +94,8 @@ CREATE TABLE orders (
     status VARCHAR(50) NOT NULL DEFAULT 'pending',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+CREATE INDEX idx_orders_user_id ON orders (user_id);
+CREATE INDEX idx_orders_address_id ON orders (address_id);
 
 CREATE TABLE order_items (
     id BIGSERIAL PRIMARY KEY,
@@ -94,6 +104,8 @@ CREATE TABLE order_items (
     quantity INT NOT NULL DEFAULT 1,
     price_at_purchase BIGINT NOT NULL
 );
+CREATE INDEX idx_order_items_order_id ON order_items (order_id);
+CREATE INDEX idx_order_items_product_id ON order_items (product_id);
 
 CREATE TABLE wallets (
     id BIGSERIAL PRIMARY KEY,
@@ -110,3 +122,4 @@ CREATE TABLE wallet_transactions (
     idempotency_key VARCHAR(100) UNIQUE NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+CREATE INDEX idx_wallet_transactions_wallet_id ON wallet_transactions (wallet_id);
