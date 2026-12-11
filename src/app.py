@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI
 from psycopg import Connection
+from src.api.endpoints.v1.address import router as address_router
 
 from src.api.dependencies import get_db
 from src.api.endpoints.v1.user import router as user_router
@@ -16,6 +17,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="marketplace Backend API", lifespan=lifespan)
 
 app.include_router(user_router)
+app.include_router(address_router)
 
 
 @app.get("/health")
