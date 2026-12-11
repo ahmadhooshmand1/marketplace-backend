@@ -2,6 +2,7 @@ from fastapi import HTTPException, status
 from psycopg import Connection, errors
 
 from src.repositories import product as product_repo
+from src.repositories import booth as booth_repo
 from src.schemas.product import ProductCreate, ProductUpdate
 
 
@@ -33,6 +34,24 @@ def list_products(
     limit: int,
     offset: int,
 ) -> list[dict]:
+    return product_repo.list_products(
+        db, booth_id, min_price, max_price, limit, offset
+    )
+    
+def list_booth_products(
+    db: Connection,
+    booth_id: int,
+    min_price: int | None,
+    max_price: int | None,
+    limit: int,
+    offset: int,
+) -> list[dict]:
+    booth = booth_repo.get_booth_by_id(db, booth_id)
+    if not booth:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Booth not found",
+        )
     return product_repo.list_products(
         db, booth_id, min_price, max_price, limit, offset
     )

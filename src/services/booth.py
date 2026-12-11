@@ -15,11 +15,16 @@ def create_booth(db: Connection, user_id: int, body: BoothCreate) -> dict:
             city=body.city,
             description=body.description,
         )
-    except errors.UniqueViolation:
+    except errors.UniqueViolation as exc:
         db.rollback()
+        constraint = exc.diag.constraint_name or ""
+        if "user_id" in constraint:
+            detail = "User already has a booth"
+        else:
+            detail = "Booth slug already exists"
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Booth slug already exists",
+            detail=detail,
         )
     db.commit()
     return booth
@@ -44,26 +49,26 @@ def get_booth(db: Connection, booth_id: int) -> dict:
         )
     return booth
 
+def get_booth_by_slug(db: Connection, slug: str) -> dict:
+    booth = booth_repo.get_booth_by_slug(db, slug)
+    if not booth:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Booth not found",
+        )
+    return booth
+
 
 def update_booth(
-    db: Connection, user_id: int, booth_id: int, body: BoothUpdate
+    db: Connection, user_id: int, body: BoothUpdate
 ) -> dict:
-    try:
-        booth = booth_repo.update_booth(
-            db=db,
-            booth_id=booth_id,
-            user_id=user_id,
-            name=body.name,
-            slug=body.slug,
-            city=body.city,
-            description=body.description,
-        )
-    except errors.UniqueViolation:
-        db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Booth slug already exists",
-        )
+    booth = booth_repo.update_booth(
+        db=db,
+        user_id=user_id,
+        name=body.name,
+        city=body.city,
+        description=body.description,
+    )
     if not booth:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -71,7 +76,6 @@ def update_booth(
         )
     db.commit()
     return booth
-
 
 def delete_booth(db: Connection, user_id: int, booth_id: int) -> None:
     deleted = booth_repo.delete_booth(db, booth_id, user_id)

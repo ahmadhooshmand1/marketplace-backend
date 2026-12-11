@@ -21,7 +21,7 @@ CREATE INDEX idx_user_addresses_user_id ON user_addresses (user_id);
 
 CREATE TABLE booths (
     id BIGSERIAL PRIMARY KEY,
-    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    user_id BIGINT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
     name VARCHAR(150) NOT NULL,
     slug VARCHAR(150) UNIQUE NOT NULL,
     city VARCHAR(100) NOT NULL,

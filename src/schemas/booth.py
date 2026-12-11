@@ -12,9 +12,6 @@ class BoothCreate(BaseModel):
 
 class BoothUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=2, max_length=150)
-    slug: str | None = Field(
-        default=None, min_length=2, max_length=150, pattern=r"^[a-z0-9-]+$"
-    )
     city: str | None = Field(default=None, min_length=2, max_length=100)
     description: str | None = None
 
@@ -27,3 +24,8 @@ class BoothResponse(BaseModel):
     city: str
     description: str | None
     created_at: datetime
+    
+class BoothDetailResponse(BoothResponse):
+    products_count: int
+    average_rating: float
+    reviews_count: int

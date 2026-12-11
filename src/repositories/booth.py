@@ -51,10 +51,8 @@ def get_booth_by_id(db: Connection, booth_id: int) -> dict | None:
 
 def update_booth(
     db: Connection,
-    booth_id: int,
     user_id: int,
     name: str | None,
-    slug: str | None,
     city: str | None,
     description: str | None,
 ) -> dict | None:
@@ -62,15 +60,14 @@ def update_booth(
         UPDATE booths
         SET
             name = COALESCE(%s, name),
-            slug = COALESCE(%s, slug),
             city = COALESCE(%s, city),
             description = COALESCE(%s, description)
-        WHERE id = %s AND user_id = %s
+        WHERE user_id = %s
         RETURNING id, user_id, name, slug, city, description, created_at
     """
     return db.execute(
         query,
-        (name, slug, city, description, booth_id, user_id),
+        (name, city, description, user_id),
     ).fetchone()
 
 
@@ -81,3 +78,28 @@ def delete_booth(db: Connection, booth_id: int, user_id: int) -> dict | None:
         RETURNING id
     """
     return db.execute(query, (booth_id, user_id)).fetchone()
+
+def get_booth_by_slug(db: Connection, slug: str) -> dict | None:
+    with db.cursor() as cur:
+        cur.execute(
+            """
+            SELECT
+                b.id,
+                b.user_id,
+                b.name,
+                b.slug,
+                b.city,
+                b.description,
+                b.created_at,
+                COUNT(DISTINCT p.id) AS products_count,
+                COALESCE(ROUND(AVG(r.rating)::numeric, 2), 0)::float AS average_rating,
+                COUNT(r.id) AS reviews_count
+            FROM booths b
+            LEFT JOIN products p ON p.booth_id = b.id
+            LEFT JOIN product_reviews r ON r.product_id = p.id
+            WHERE b.slug = %s
+            GROUP BY b.id
+            """,
+            (slug,),
+        )
+        return cur.fetchone()

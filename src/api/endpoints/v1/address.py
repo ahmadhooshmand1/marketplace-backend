@@ -6,7 +6,7 @@ from src.schemas.address import AddressCreate, AddressResponse, AddressUpdate
 from src.services import address as address_service
 from src.utils.security import get_current_user_id
 
-router = APIRouter(prefix="/v1/addresses", tags=["Addresses"])
+router = APIRouter(prefix="/v1/users/me/addresses", tags=["Addresses"])
 
 
 @router.post("", response_model=AddressResponse, status_code=status.HTTP_201_CREATED)
