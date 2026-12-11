@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI
 from psycopg import Connection
+from fastapi.middleware.cors import CORSMiddleware
 
 from src.api.endpoints.v1.address import router as address_router
 from src.api.endpoints.v1.booth import router as booth_router
@@ -18,6 +19,13 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="marketplace Backend API", lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 app.include_router(user_router)
 app.include_router(address_router)

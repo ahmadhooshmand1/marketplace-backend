@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>بازارچه | پنل تست MVP</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css?v=3" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <div class="brand-logo">ب</div>
+        <div>
+          <h1>بازارچه</h1>
+          <div class="health-status" id="health-status">
+            <span class="dot" id="health-dot"></span>
+            <span id="health-text">در حال بررسی سرور...</span>
+          </div>
+        </div>
+      </div>
+
+      <nav class="tabs" aria-label="بخش‌های اصلی">
+        <button class="tab-btn active" data-tab="booths">ویترین غرفه‌ها</button>
+        <button class="tab-btn" data-tab="products">همه محصولات</button>
+        <button class="tab-btn" data-tab="my-booth">غرفه من</button>
+        <button class="tab-btn" data-tab="account">حساب و آدرس‌ها</button>
+      </nav>
+
+      <div class="auth-box" id="auth-header-box"></div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <section class="tab-panel active" id="tab-booths">
+      <div class="panel-header">
+        <div>
+          <h2>ویترین غرفه‌ها</h2>
+          <p class="muted">مرور غرفه‌های فعال، فیلتر شهر و مشاهده جزئیات و آمار هر غرفه</p>
+        </div>
+        <form class="inline-form" id="booth-filter-form">
+          <input type="text" id="booth-city-filter" placeholder="فیلتر بر اساس شهر (مثلاً: قم)" />
+          <button type="submit" class="btn btn-primary">جستجو</button>
+          <button type="button" class="btn btn-ghost" id="booth-filter-reset">پاک‌کردن</button>
+        </form>
+      </div>
+
+      <div class="grid cards-grid" id="booths-grid"></div>
+
+      <div class="pagination">
+        <button class="btn btn-ghost" id="booths-prev">صفحه قبل</button>
+        <span class="muted" id="booths-page-info">صفحه ۱</span>
+        <button class="btn btn-ghost" id="booths-next">صفحه بعد</button>
+      </div>
+    </section>
+
+    <section class="tab-panel" id="tab-products">
+      <div class="panel-header">
+        <div>
+          <h2>همه محصولات</h2>
+          <p class="muted">فیلتر قیمت و شناسه غرفه، مشاهده جزئیات و ثبت نظر روی محصولات</p>
+        </div>
+      </div>
+
+      <form class="filter-bar card" id="product-filter-form">
+        <div class="field">
+          <label for="filter-min-price">حداقل قیمت (تومان)</label>
+          <input type="number" id="filter-min-price" min="0" placeholder="مثلاً 50000" />
+        </div>
+        <div class="field">
+          <label for="filter-max-price">حداکثر قیمت (تومان)</label>
+          <input type="number" id="filter-max-price" min="0" placeholder="مثلاً 500000" />
+        </div>
+        <div class="field">
+          <label for="filter-booth-id">شناسه غرفه (اختیاری)</label>
+          <input type="number" id="filter-booth-id" min="1" placeholder="مثلاً 1" />
+        </div>
+        <div class="filter-actions">
+          <button type="submit" class="btn btn-primary">اعمال فیلتر</button>
+          <button type="button" class="btn btn-ghost" id="product-filter-reset">بازنشانی</button>
+        </div>
+      </form>
+
+      <div class="grid cards-grid" id="products-grid"></div>
+
+      <div class="pagination">
+        <button class="btn btn-ghost" id="products-prev">صفحه قبل</button>
+        <span class="muted" id="products-page-info">صفحه ۱</span>
+        <button class="btn btn-ghost" id="products-next">صفحه بعد</button>
+      </div>
+    </section>
+
+    <section class="tab-panel" id="tab-my-booth">
+      <div id="my-booth-content"></div>
+    </section>
+
+    <section class="tab-panel" id="tab-account">
+      <div id="account-content"></div>
+    </section>
+  </main>
+
+  <div class="modal-overlay hidden" id="modal-overlay">
+    <div class="modal" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h3 id="modal-title">جزئیات</h3>
+        <button class="icon-btn" id="modal-close" aria-label="بستن">&times;</button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toast-container"></div>
+
+  <script src="api.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
