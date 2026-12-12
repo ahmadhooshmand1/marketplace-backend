@@ -20,3 +20,9 @@ dependencies = [
 [project.scripts]
 marketplace-backend = "marketplace_backend:main"
 
+[dependency-groups]
+dev = [
+    "faker>=40.69.0",
+    "locust>=2.48.0",
+]
+
