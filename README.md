@@ -1,60 +1,54 @@
 # Marketplace Backend API
 
-Backend service for a multi-vendor online marketplace (inspired by Basalam), built with **FastAPI**, **PostgreSQL**, and **Raw SQL (`psycopg`)** using a layered architecture.
+A RESTful backend service for a multi-vendor online marketplace (inspired by Basalam), built with **FastAPI**, **PostgreSQL**, and **Raw SQL (`psycopg`)**. The project uses a clean layered architecture without an ORM to keep full control over SQL queries, indexing, and database performance.
 
-## Tech Stack
+## Architecture & Tech Stack
 - **Framework:** FastAPI + Uvicorn
-- **Database:** PostgreSQL 16 (Docker)
-- **Database Driver:** `psycopg` (Raw SQL, no ORM)
-- **Validation & Settings:** Pydantic v2 & `pydantic-settings`
-- **Authentication:** JWT (`PyJWT`)
+- **Database:** PostgreSQL 16 (Dockerized)
+- **Database Driver:** `psycopg` with connection pooling (Raw SQL)
+- **Validation & Configuration:** Pydantic v2 & `pydantic-settings`
+- **Authentication:** JWT (`PyJWT`) via `HTTPBearer`
 - **Package Manager:** `uv`
 
-## Project Structure
+The codebase follows a layered structure separating HTTP handling, business rules, and data access:
+
 ```text
 ├── docs/
-│   ├── api-design.md       # Full API specification (v1)
+│   ├── api-design.md       # REST API specification (v1)
 │   ├── erd-diagram.pdf     # Database ERD diagram
 │   └── wireframes/         # UI wireframes
+├── frontend/               # Lightweight vanilla HTML/CSS/JS SPA for local API testing
 ├── src/
-│   ├── api/                # FastAPI routers & endpoints
-│   ├── services/           # Business logic
+│   ├── api/                # FastAPI routers & endpoint handlers
+│   ├── services/           # Business logic & validation rules
 │   ├── repositories/       # Raw SQL queries
 │   ├── schemas/            # Pydantic request/response models
-│   ├── connections/        # Database connection management
+│   ├── connections/        # PostgreSQL connection pool
 │   ├── utils/              # JWT & security helpers
 │   ├── config.py           # Environment configuration
-│   └── main.py             # Application entry point
+│   └── app.py              # Application entry point & CORS middleware
 ├── docker-compose.yml
 ├── schema.sql
 ├── .env.example
 └── pyproject.toml
 ```
 
-## Current Progress (Phase 1 — API Development)
-- [x] Project setup, Dockerized PostgreSQL 16, and database schema
-- [x] Layered architecture & health check (`GET /health`)
-- [x] JWT authentication helper (`HTTPBearer`)
-- [x] **Section 1: Auth & Users**
-  - `POST /v1/auth/login`
-  - `GET /v1/users/me`
-  - `PATCH /v1/users/me`
-- [ ] **Section 2:** User Addresses
-- [ ] **Section 3:** Wallets & Transactions
-- [ ] **Section 4:** Booths
-- [ ] **Section 5:** Products & Reviews
-- [ ] **Section 6:** Carts & Cart Items
-- [ ] **Section 7:** Coupons & Orders
+## Key Features
+- **Authentication & User Profiles:** Mobile-based login/registration with JWT authentication and profile management (`/v1/auth/login`, `/v1/users/me`).
+- **Address Management:** Full CRUD endpoints for managing user delivery addresses (`/v1/users/me/addresses`).
+- **Vendor Booths:** Booth creation, merchant management with immutable URL slugs, paginated listing with city filtering, and public booth views by slug with aggregated stats (product count, average rating, and review count).
+- **Products & Reviews:** Full product CRUD with price range and booth filtering, 1–5 star product reviews, and foreign-key conflict handling (`409 Conflict`).
+- **Local Test Interface:** Includes a minimal zero-dependency static frontend (`frontend/`) for interactively testing the API alongside Swagger UI.
 
 ## Getting Started
 
-1. **Clone the repository and install dependencies:**
+1. **Install dependencies:**
    ```bash
    uv sync
    ```
 
 2. **Configure environment variables:**
-   Copy `.env.example` to `.env` and fill in your PostgreSQL credentials.
+   Copy `.env.example` to `.env` and set your PostgreSQL credentials and JWT secret.
 
 3. **Start PostgreSQL with Docker:**
    ```bash
@@ -63,12 +57,18 @@ Backend service for a multi-vendor online marketplace (inspired by Basalam), bui
 
 4. **Run the API server:**
    ```bash
-   uv run uvicorn src.main:app --reload
+   uv run uvicorn src.app:app --reload
    ```
 
-5. **Open API Documentation (Swagger UI):**
+5. **Explore the API:**
    - Health check: `http://127.0.0.1:8000/health`
-   - Interactive docs: `http://127.0.0.1:8000/docs`
+   - Swagger UI: `http://127.0.0.1:8000/docs`
+
+6. **Run the test frontend (optional):**
+   ```bash
+   python -m http.server 5500 --directory frontend
+   ```
+   Then open `http://127.0.0.1:5500` in your browser.
 
 ## Documentation
 - [API Design Specification (v1)](docs/api-design.md)
