@@ -1,22 +1,8 @@
 from fastapi import HTTPException, status
-from psycopg import Connection
+from psycopg import Connection, errors
 
 from src.repositories import user as user_repo
 from src.schemas.user import UserUpdate
-from src.utils.security import create_access_token
-
-
-def login_or_register(db: Connection, phone_number: str) -> dict:
-    user = user_repo.get_user_by_phone(db, phone_number)
-    if not user:
-        user = user_repo.create_user_by_phone(db, phone_number)
-
-    token = create_access_token(user["id"])
-    return {
-        "access_token": token,
-        "token_type": "bearer",
-        "user": user,
-    }
 
 
 def get_me(db: Connection, user_id: int) -> dict:
@@ -38,10 +24,20 @@ def update_me(db: Connection, user_id: int, data: UserUpdate) -> dict:
                 detail="Email is already registered.",
             )
 
-    updated_user = user_repo.update_user(db, user_id, data.full_name, data.email)
+    try:
+        updated_user = user_repo.update_user(db, user_id, data.full_name, data.email)
+    except errors.UniqueViolation:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Email is already registered.",
+        )
+
     if not updated_user:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="User not found.",
         )
+
+    db.commit()
     return updated_user
