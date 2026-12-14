@@ -64,6 +64,16 @@ def get_product_by_id(db: Connection, product_id: int) -> dict | None:
     return db.execute(query, (product_id,)).fetchone()
 
 
+def get_product_owner(db: Connection, product_id: int) -> dict | None:
+    query = """
+        SELECT p.id, b.user_id AS owner_id
+        FROM products p
+        JOIN booths b ON p.booth_id = b.id
+        WHERE p.id = %s
+    """
+    return db.execute(query, (product_id,)).fetchone()
+
+
 def update_product(
     db: Connection,
     product_id: int,

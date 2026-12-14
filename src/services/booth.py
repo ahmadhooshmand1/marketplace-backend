@@ -49,6 +49,7 @@ def get_booth(db: Connection, booth_id: int) -> dict:
         )
     return booth
 
+
 def get_booth_by_slug(db: Connection, slug: str) -> dict:
     booth = booth_repo.get_booth_by_slug(db, slug)
     if not booth:
@@ -77,8 +78,29 @@ def update_booth(
     db.commit()
     return booth
 
+
 def delete_booth(db: Connection, user_id: int, booth_id: int) -> None:
-    deleted = booth_repo.delete_booth(db, booth_id, user_id)
+    booth = booth_repo.get_booth_by_id(db, booth_id)
+    if not booth:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Booth not found",
+        )
+    if booth["user_id"] != user_id:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You do not have permission to delete this booth",
+        )
+
+    try:
+        deleted = booth_repo.delete_booth(db, booth_id, user_id)
+    except errors.ForeignKeyViolation:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cannot delete a booth whose products are used in existing orders",
+        )
+
     if not deleted:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
