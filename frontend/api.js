@@ -1,19 +1,51 @@
 const API_BASE = "http://127.0.0.1:8000";
-const TOKEN_KEY = "marketplace_access_token";
+const ACCESS_TOKEN_KEY = "marketplace_access_token";
+const REFRESH_TOKEN_KEY = "marketplace_refresh_token";
 
-function getToken() {
-  return localStorage.getItem(TOKEN_KEY);
+// Single-flight lock so concurrent 401s never trigger refresh token reuse detection
+let activeRefreshPromise = null;
+
+function getAccessToken() {
+  return localStorage.getItem(ACCESS_TOKEN_KEY);
 }
 
-function setToken(token) {
-  if (token) {
-    localStorage.setItem(TOKEN_KEY, token);
+function getRefreshToken() {
+  return localStorage.getItem(REFRESH_TOKEN_KEY);
+}
+
+function setTokens(accessToken, refreshToken) {
+  if (accessToken) {
+    localStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
   } else {
-    localStorage.removeItem(TOKEN_KEY);
+    localStorage.removeItem(ACCESS_TOKEN_KEY);
+  }
+
+  if (refreshToken !== undefined) {
+    if (refreshToken) {
+      localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
+    } else {
+      localStorage.removeItem(REFRESH_TOKEN_KEY);
+    }
   }
 }
 
-function formatApiError(data, fallback) {
+function clearTokens() {
+  localStorage.removeItem(ACCESS_TOKEN_KEY);
+  localStorage.removeItem(REFRESH_TOKEN_KEY);
+}
+
+function hasSession() {
+  return Boolean(getAccessToken() || getRefreshToken());
+}
+
+function formatApiError(data, status, fallback, retryAfter = null) {
+  if (status === 429) {
+    const waitText = retryAfter ? ` (${retryAfter} ثانیه دیگر تلاش کنید)` : "";
+    return `تعداد درخواست‌ها بیش از حد مجاز است${waitText}.`;
+  }
+  if (status === 403 && (!data || typeof data.detail !== "string")) {
+    return "شما اجازه انجام این عملیات را ندارید.";
+  }
   if (!data) return fallback;
   if (typeof data.detail === "string") return data.detail;
   if (Array.isArray(data.detail)) {
@@ -27,8 +59,52 @@ function formatApiError(data, fallback) {
   return fallback;
 }
 
+async function refreshSession() {
+  if (activeRefreshPromise) {
+    return activeRefreshPromise;
+  }
+
+  const refreshToken = getRefreshToken();
+  if (!refreshToken) {
+    clearTokens();
+    return false;
+  }
+
+  activeRefreshPromise = (async () => {
+    try {
+      const response = await fetch(`${API_BASE}/v1/auth/refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh_token: refreshToken }),
+      });
+
+      if (!response.ok) {
+        clearTokens();
+        return false;
+      }
+
+      const data = await response.json();
+      setTokens(data.access_token, data.refresh_token);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      activeRefreshPromise = null;
+    }
+  })();
+
+  return activeRefreshPromise;
+}
+
 async function request(path, options = {}) {
-  const { method = "GET", body = null, auth = false, query = null } = options;
+  const {
+    method = "GET",
+    body = null,
+    auth = false,
+    query = null,
+    _retried = false,
+  } = options;
+
   let url = `${API_BASE}${path}`;
 
   if (query) {
@@ -47,7 +123,7 @@ async function request(path, options = {}) {
     headers["Content-Type"] = "application/json";
   }
   if (auth) {
-    const token = getToken();
+    const token = getAccessToken();
     if (token) {
       headers["Authorization"] = `Bearer ${token}`;
     }
@@ -64,6 +140,14 @@ async function request(path, options = {}) {
     throw { status: 0, message: "ارتباط با سرور برقرار نشد (مطمئن شوید uvicorn روشن است)" };
   }
 
+  // Transparently rotate & retry once on 401 when refresh token exists
+  if (response.status === 401 && auth && !_retried && getRefreshToken()) {
+    const refreshed = await refreshSession();
+    if (refreshed) {
+      return request(path, { ...options, _retried: true });
+    }
+  }
+
   if (response.status === 204) {
     return { status: 204, data: null };
   }
@@ -77,11 +161,13 @@ async function request(path, options = {}) {
 
   if (!response.ok) {
     if (response.status === 401 && auth) {
-      setToken(null);
+      clearTokens();
+      window.dispatchEvent(new CustomEvent("auth:expired"));
     }
+    const retryAfter = response.headers.get("Retry-After");
     throw {
       status: response.status,
-      message: formatApiError(data, `خطای سرور (${response.status})`),
+      message: formatApiError(data, response.status, `خطای سرور (${response.status})`, retryAfter),
     };
   }
 
@@ -89,13 +175,35 @@ async function request(path, options = {}) {
 }
 
 const api = {
-  getToken,
-  setToken,
+  getAccessToken,
+  getRefreshToken,
+  setTokens,
+  clearTokens,
+  hasSession,
+  refreshSession,
 
   health: () => request("/health"),
 
-  login: (phone_number) =>
-    request("/v1/auth/login", { method: "POST", body: { phone_number } }),
+  register: (payload) =>
+    request("/v1/auth/register", { method: "POST", body: payload }),
+
+  login: (phone_number, password) =>
+    request("/v1/auth/login", { method: "POST", body: { phone_number, password } }),
+
+  logout: async () => {
+    const refresh_token = getRefreshToken();
+    try {
+      if (refresh_token) {
+        return await request("/v1/auth/logout", {
+          method: "POST",
+          body: { refresh_token },
+        });
+      }
+      return { status: 200, data: { detail: "Logged out locally." } };
+    } finally {
+      clearTokens();
+    }
+  },
 
   getMe: () => request("/v1/users/me", { auth: true }),
 

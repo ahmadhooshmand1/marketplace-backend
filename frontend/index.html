@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>بازارچه | پنل تست MVP</title>
+  <title>بازارچه | پنل مدیریت و تست API</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=3" />
+  <link rel="stylesheet" href="styles.css?v=4" />
 </head>
 <body>
   <header class="topbar">
@@ -42,7 +42,7 @@
           <p class="muted">مرور غرفه‌های فعال، فیلتر شهر و مشاهده جزئیات و آمار هر غرفه</p>
         </div>
         <form class="inline-form" id="booth-filter-form">
-          <input type="text" id="booth-city-filter" placeholder="فیلتر بر اساس شهر (مثلاً: قم)" />
+          <input type="text" id="booth-city-filter" placeholder="فیلتر بر اساس شهر (مثلاً: شیراز)" />
           <button type="submit" class="btn btn-primary">جستجو</button>
           <button type="button" class="btn btn-ghost" id="booth-filter-reset">پاک‌کردن</button>
         </form>
@@ -103,7 +103,7 @@
   </main>
 
   <div class="modal-overlay hidden" id="modal-overlay">
-    <div class="modal" role="dialog" aria-modal="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <div class="modal-header">
         <h3 id="modal-title">جزئیات</h3>
         <button class="icon-btn" id="modal-close" aria-label="بستن">&times;</button>
@@ -114,7 +114,7 @@
 
   <div class="toast-container" id="toast-container"></div>
 
-  <script src="api.js"></script>
-  <script src="app.js"></script>
+  <script src="api.js?v=4"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>

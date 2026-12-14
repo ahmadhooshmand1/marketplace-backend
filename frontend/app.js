@@ -1,6 +1,7 @@
 const state = {
   user: null,
   activeTab: "booths",
+  authMode: "login", // "login" | "register"
   boothsPage: 0,
   boothsCity: "",
   productsPage: 0,
@@ -41,28 +42,63 @@ function renderStarsText(rating) {
   return "★".repeat(rounded) + "☆".repeat(Math.max(0, 5 - rounded));
 }
 
+function renderSkeletonGrid(count = 6) {
+  return Array.from({ length: count }, () => `<div class="skeleton-card"></div>`).join("");
+}
+
 function showToast(statusCode, message, type = "success") {
   const container = document.getElementById("toast-container");
+  const resolvedType =
+    type === "error" && (statusCode === 429 || statusCode === 403) ? "warning" : type;
+
   const el = document.createElement("div");
-  el.className = `toast ${type}`;
+  el.className = `toast ${resolvedType}`;
   const label = statusCode ? `HTTP ${statusCode}` : "وضعیت";
   el.innerHTML = `
     <div class="toast-code">${escapeHtml(label)}</div>
     <div>${escapeHtml(message)}</div>
   `;
+  el.addEventListener("click", () => el.remove());
   container.appendChild(el);
-  setTimeout(() => el.remove(), 4500);
+  setTimeout(() => el.remove(), 4800);
+}
+
+async function withButtonLoading(button, loadingText, action) {
+  if (!button) return action();
+  const originalText = button.textContent;
+  button.disabled = true;
+  button.textContent = loadingText;
+  try {
+    return await action();
+  } finally {
+    button.disabled = false;
+    button.textContent = originalText;
+  }
+}
+
+function bindPasswordToggles(root = document) {
+  root.querySelectorAll(".password-toggle").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const target = document.getElementById(btn.dataset.target);
+      if (!target) return;
+      const isHidden = target.type === "password";
+      target.type = isHidden ? "text" : "password";
+      btn.textContent = isHidden ? "مخفی" : "نمایش";
+    });
+  });
 }
 
 function openModal(title, htmlContent) {
   document.getElementById("modal-title").textContent = title;
   document.getElementById("modal-body").innerHTML = htmlContent;
   document.getElementById("modal-overlay").classList.remove("hidden");
+  document.body.style.overflow = "hidden";
 }
 
 function closeModal() {
   document.getElementById("modal-overlay").classList.add("hidden");
   document.getElementById("modal-body").innerHTML = "";
+  document.body.style.overflow = "";
 }
 
 function switchTab(tabName) {
@@ -94,7 +130,7 @@ async function checkHealth() {
 }
 
 async function syncAuthUser() {
-  if (!api.getToken()) {
+  if (!api.hasSession()) {
     state.user = null;
     renderAuthHeader();
     return;
@@ -112,7 +148,10 @@ function renderAuthHeader() {
   const box = document.getElementById("auth-header-box");
   if (!state.user) {
     box.innerHTML = `<button class="btn btn-primary btn-sm" id="header-login-btn">ورود / ثبت‌نام</button>`;
-    document.getElementById("header-login-btn").addEventListener("click", () => switchTab("account"));
+    document.getElementById("header-login-btn").addEventListener("click", () => {
+      state.authMode = "login";
+      switchTab("account");
+    });
     return;
   }
   box.innerHTML = `
@@ -122,18 +161,25 @@ function renderAuthHeader() {
     </div>
     <button class="btn btn-ghost btn-sm" id="header-logout-btn">خروج</button>
   `;
-  document.getElementById("header-logout-btn").addEventListener("click", () => {
-    api.setToken(null);
-    state.user = null;
-    renderAuthHeader();
-    showToast(200, "با موفقیت خارج شدید", "success");
-    switchTab(state.activeTab);
+  const logoutBtn = document.getElementById("header-logout-btn");
+  logoutBtn.addEventListener("click", async () => {
+    await withButtonLoading(logoutBtn, "در حال خروج...", async () => {
+      try {
+        const res = await api.logout();
+        showToast(res.status, "نشست باطل شد و با موفقیت خارج شدید", "success");
+      } catch {
+        showToast(200, "از حساب کاربری خارج شدید", "success");
+      }
+      state.user = null;
+      renderAuthHeader();
+      switchTab(state.activeTab);
+    });
   });
 }
 
 async function loadBooths() {
   const grid = document.getElementById("booths-grid");
-  grid.innerHTML = `<div class="muted">در حال بارگذاری غرفه‌ها...</div>`;
+  grid.innerHTML = renderSkeletonGrid(6);
   try {
     const res = await api.listBooths({
       city: state.boothsCity,
@@ -149,7 +195,7 @@ async function loadBooths() {
       grid.innerHTML = `
         <div class="empty-state" style="grid-column: 1/-1">
           <h3>غرفه‌ای پیدا نشد</h3>
-          <p>می‌توانید فیلتر را تغییر دهید یا از تب «غرفه من» اولین غرفه را بسازید.</p>
+          <p>می‌توانید فیلتر شهر را تغییر دهید یا از تب «غرفه من» اولین غرفه را بسازید.</p>
         </div>
       `;
       return;
@@ -186,7 +232,7 @@ async function loadBooths() {
 }
 
 async function openBoothDetailModal(slug) {
-  openModal("در حال دریافت اطلاعات غرفه...", `<p class="muted">لطفاً صبر کنید...</p>`);
+  openModal("در حال دریافت اطلاعات غرفه...", `<div class="skeleton-card"></div>`);
   try {
     const boothRes = await api.getBoothBySlug(slug);
     const booth = boothRes.data;
@@ -206,7 +252,7 @@ async function openBoothDetailModal(slug) {
             </div>
             <div class="price-tag">${formatPrice(p.price)}</div>
             <div class="card-actions">
-              <button class="btn btn-ghost btn-sm open-product-btn" data-id="${p.id}">جزئیات و نظرات</button>
+              <button class="btn btn-soft btn-sm open-product-btn" data-id="${p.id}">جزئیات و نظرات</button>
             </div>
           </div>
         `
@@ -257,7 +303,7 @@ async function openBoothDetailModal(slug) {
 
 async function loadProducts() {
   const grid = document.getElementById("products-grid");
-  grid.innerHTML = `<div class="muted">در حال بارگذاری محصولات...</div>`;
+  grid.innerHTML = renderSkeletonGrid(6);
   try {
     const res = await api.listProducts({
       min_price: state.productsFilter.min_price,
@@ -275,7 +321,7 @@ async function loadProducts() {
       grid.innerHTML = `
         <div class="empty-state" style="grid-column: 1/-1">
           <h3>محصولی یافت نشد</h3>
-          <p>فیلترها را تغییر دهید یا از پنل غرفه من محصول جدید اضافه کنید.</p>
+          <p>فیلترها را تغییر دهید یا از پنل «غرفه من» محصول جدید اضافه کنید.</p>
         </div>
       `;
       return;
@@ -318,7 +364,7 @@ async function loadProducts() {
 }
 
 async function openProductModal(productId) {
-  openModal("در حال دریافت محصول...", `<p class="muted">لطفاً صبر کنید...</p>`);
+  openModal("در حال دریافت محصول...", `<div class="skeleton-card"></div>`);
   try {
     const [prodRes, revRes] = await Promise.all([
       api.getProduct(productId),
@@ -361,7 +407,7 @@ async function openProductModal(productId) {
             <textarea id="review-comment" maxlength="1000" placeholder="تجربه خود از این محصول را بنویسید..."></textarea>
           </div>
           <div>
-            <button type="submit" class="btn btn-primary">ثبت نظر</button>
+            <button type="submit" class="btn btn-primary" id="submit-review-btn">ثبت نظر</button>
           </div>
         </form>
       `
@@ -402,18 +448,21 @@ async function openProductModal(productId) {
 
       document.getElementById("create-review-form").addEventListener("submit", async (e) => {
         e.preventDefault();
+        const btn = document.getElementById("submit-review-btn");
         const rating = Number(ratingInput.value);
         const commentRaw = document.getElementById("review-comment").value.trim();
-        try {
-          const res = await api.createReview(productId, {
-            rating,
-            comment: commentRaw || null,
-          });
-          showToast(res.status, "نظر شما با موفقیت ثبت شد", "success");
-          openProductModal(productId);
-        } catch (err) {
-          showToast(err.status, err.message, "error");
-        }
+        await withButtonLoading(btn, "در حال ثبت...", async () => {
+          try {
+            const res = await api.createReview(productId, {
+              rating,
+              comment: commentRaw || null,
+            });
+            showToast(res.status, "نظر شما با موفقیت ثبت شد", "success");
+            openProductModal(productId);
+          } catch (err) {
+            showToast(err.status, err.message, "error");
+          }
+        });
       });
     }
   } catch (err) {
@@ -428,15 +477,15 @@ async function loadMyBoothTab() {
     container.innerHTML = `
       <div class="empty-state">
         <h3>ابتدا وارد حساب کاربری شوید</h3>
-        <p style="margin-bottom:14px">برای ساخت غرفه و مدیریت محصولات باید لاگین باشید.</p>
-        <button class="btn btn-primary" id="goto-login-from-booth">رفتن به صفحه ورود</button>
+        <p style="margin-bottom:16px">برای ساخت غرفه و مدیریت محصولات باید وارد حساب خود شوید.</p>
+        <button class="btn btn-primary" id="goto-login-from-booth">ورود یا ثبت‌نام</button>
       </div>
     `;
     document.getElementById("goto-login-from-booth").addEventListener("click", () => switchTab("account"));
     return;
   }
 
-  container.innerHTML = `<div class="muted">در حال دریافت اطلاعات غرفه شما...</div>`;
+  container.innerHTML = `<div class="grid cards-grid">${renderSkeletonGrid(3)}</div>`;
   try {
     const res = await api.getMyBooths();
     const myBooth = res.data[0] || null;
@@ -444,7 +493,7 @@ async function loadMyBoothTab() {
     if (!myBooth) {
       container.innerHTML = `
         <div class="card" style="max-width:620px; margin:0 auto">
-          <h2 style="margin-bottom:6px">ساخت غرفه جدید</h2>
+          <h2 style="margin-bottom:6px; color:#083344">ساخت غرفه جدید</h2>
           <p class="muted" style="margin-bottom:18px">هر کاربر می‌تواند یک غرفه داشته باشد. اسلاگ پس از ساخت غیرقابل تغییر است.</p>
           <form class="form-grid" id="create-booth-form">
             <div class="field">
@@ -453,12 +502,12 @@ async function loadMyBoothTab() {
             </div>
             <div class="form-row">
               <div class="field">
-                <label for="booth-slug">اسلاگ یکتا (فقط حروف کوچک انگلیسی، عدد و خط تیره)</label>
+                <label for="booth-slug">اسلاگ یکتا (حروف کوچک انگلیسی، عدد و خط تیره)</label>
                 <input id="booth-slug" class="ltr" required pattern="^[a-z0-9-]+$" minlength="2" maxlength="150" placeholder="sabalan-honey" />
               </div>
               <div class="field">
                 <label for="booth-city">شهر</label>
-                <input id="booth-city" required minlength="2" maxlength="100" placeholder="قم" />
+                <input id="booth-city" required minlength="2" maxlength="100" placeholder="شیراز" />
               </div>
             </div>
             <div class="field">
@@ -466,7 +515,7 @@ async function loadMyBoothTab() {
               <textarea id="booth-desc" placeholder="معرفی کوتاه درباره غرفه و محصولاتتان..."></textarea>
             </div>
             <div>
-              <button type="submit" class="btn btn-primary">ساخت غرفه</button>
+              <button type="submit" class="btn btn-primary" id="create-booth-btn">ساخت غرفه</button>
             </div>
           </form>
         </div>
@@ -474,20 +523,23 @@ async function loadMyBoothTab() {
 
       document.getElementById("create-booth-form").addEventListener("submit", async (e) => {
         e.preventDefault();
+        const btn = document.getElementById("create-booth-btn");
         const desc = document.getElementById("booth-desc").value.trim();
-        try {
-          const createRes = await api.createBooth({
-            name: document.getElementById("booth-name").value.trim(),
-            slug: document.getElementById("booth-slug").value.trim(),
-            city: document.getElementById("booth-city").value.trim(),
-            description: desc || null,
-          });
-          showToast(createRes.status, "غرفه با موفقیت ساخته شد", "success");
-          await syncAuthUser();
-          loadMyBoothTab();
-        } catch (err) {
-          showToast(err.status, err.message, "error");
-        }
+        await withButtonLoading(btn, "در حال ساخت...", async () => {
+          try {
+            const createRes = await api.createBooth({
+              name: document.getElementById("booth-name").value.trim(),
+              slug: document.getElementById("booth-slug").value.trim(),
+              city: document.getElementById("booth-city").value.trim(),
+              description: desc || null,
+            });
+            showToast(createRes.status, "غرفه با موفقیت ساخته شد", "success");
+            await syncAuthUser();
+            loadMyBoothTab();
+          } catch (err) {
+            showToast(err.status, err.message, "error");
+          }
+        });
       });
       return;
     }
@@ -509,8 +561,10 @@ async function loadMyBoothTab() {
               <div class="muted">ارسال: ${p.lead_time_days} روز • شناسه #${p.id}</div>
             </div>
             <div class="card-actions">
-              <button class="btn btn-ghost btn-sm edit-prod-btn" data-id="${p.id}">ویرایش</button>
-              <button class="btn btn-ghost btn-sm open-prod-btn" data-id="${p.id}">نظرات</button>
+              <div class="card-actions-group">
+                <button class="btn btn-soft btn-sm edit-prod-btn" data-id="${p.id}">ویرایش</button>
+                <button class="btn btn-ghost btn-sm open-prod-btn" data-id="${p.id}">نظرات</button>
+              </div>
               <button class="btn btn-danger btn-sm del-prod-btn" data-id="${p.id}">حذف</button>
             </div>
           </div>
@@ -530,14 +584,14 @@ async function loadMyBoothTab() {
           </div>
         </div>
         <div class="inline-form">
-          <button class="btn btn-ghost" id="preview-my-booth-btn">نمای عمومی غرفه</button>
+          <button class="btn btn-soft" id="preview-my-booth-btn">نمای عمومی غرفه</button>
           <button class="btn btn-danger" id="delete-my-booth-btn">حذف غرفه</button>
         </div>
       </div>
 
       <div class="two-col" style="margin-bottom:24px">
         <div class="card">
-          <h3 class="section-title">ویرایش اطلاعات غرفه (PATCH /v1/booths/me)</h3>
+          <h3 class="section-title">ویرایش اطلاعات غرفه</h3>
           <form class="form-grid" id="update-booth-form">
             <div class="field">
               <label for="edit-booth-name">نام غرفه</label>
@@ -558,17 +612,17 @@ async function loadMyBoothTab() {
               <textarea id="edit-booth-desc">${escapeHtml(myBooth.description || "")}</textarea>
             </div>
             <div>
-              <button type="submit" class="btn btn-primary">ذخیره تغییرات غرفه</button>
+              <button type="submit" class="btn btn-primary" id="update-booth-btn">ذخیره تغییرات غرفه</button>
             </div>
           </form>
         </div>
 
         <div class="card">
-          <h3 class="section-title">افزودن محصول جدید (POST /v1/products)</h3>
+          <h3 class="section-title">افزودن محصول جدید</h3>
           <form class="form-grid" id="create-product-form">
             <div class="field">
               <label for="prod-title">عنوان محصول</label>
-              <input id="prod-title" required minlength="2" maxlength="255" placeholder="مثلاً: سوهان کره ای ممتاز" />
+              <input id="prod-title" required minlength="2" maxlength="255" placeholder="مثلاً: زعفران ممتاز قائنات" />
             </div>
             <div class="form-row">
               <div class="field">
@@ -580,7 +634,7 @@ async function loadMyBoothTab() {
                 <input type="number" id="prod-stock" required min="0" value="10" />
               </div>
               <div class="field">
-                <label for="prod-lead">زمان آماده‌سازی (روز)</label>
+                <label for="prod-lead">آماده‌سازی (روز)</label>
                 <input type="number" id="prod-lead" required min="1" value="1" />
               </div>
             </div>
@@ -589,7 +643,7 @@ async function loadMyBoothTab() {
               <textarea id="prod-desc" placeholder="جزئیات وزن، کیفیت و بسته‌بندی..."></textarea>
             </div>
             <div>
-              <button type="submit" class="btn btn-primary">ثبت محصول</button>
+              <button type="submit" class="btn btn-primary" id="create-prod-btn">ثبت محصول</button>
             </div>
           </form>
         </div>
@@ -619,6 +673,7 @@ async function loadMyBoothTab() {
 
     document.getElementById("update-booth-form").addEventListener("submit", async (e) => {
       e.preventDefault();
+      const btn = document.getElementById("update-booth-btn");
       const payload = {};
       const name = document.getElementById("edit-booth-name").value.trim();
       const city = document.getElementById("edit-booth-city").value.trim();
@@ -626,32 +681,38 @@ async function loadMyBoothTab() {
       if (name) payload.name = name;
       if (city) payload.city = city;
       if (desc) payload.description = desc;
-      try {
-        const upRes = await api.updateMyBooth(payload);
-        showToast(upRes.status, "اطلاعات غرفه بروزرسانی شد", "success");
-        loadMyBoothTab();
-      } catch (err) {
-        showToast(err.status, err.message, "error");
-      }
+
+      await withButtonLoading(btn, "در حال ذخیره...", async () => {
+        try {
+          const upRes = await api.updateMyBooth(payload);
+          showToast(upRes.status, "اطلاعات غرفه بروزرسانی شد", "success");
+          loadMyBoothTab();
+        } catch (err) {
+          showToast(err.status, err.message, "error");
+        }
+      });
     });
 
     document.getElementById("create-product-form").addEventListener("submit", async (e) => {
       e.preventDefault();
+      const btn = document.getElementById("create-prod-btn");
       const desc = document.getElementById("prod-desc").value.trim();
-      try {
-        const createRes = await api.createProduct({
-          booth_id: myBooth.id,
-          title: document.getElementById("prod-title").value.trim(),
-          description: desc || null,
-          price: Number(document.getElementById("prod-price").value),
-          stock: Number(document.getElementById("prod-stock").value),
-          lead_time_days: Number(document.getElementById("prod-lead").value),
-        });
-        showToast(createRes.status, "محصول جدید ثبت شد", "success");
-        loadMyBoothTab();
-      } catch (err) {
-        showToast(err.status, err.message, "error");
-      }
+      await withButtonLoading(btn, "در حال ثبت...", async () => {
+        try {
+          const createRes = await api.createProduct({
+            booth_id: myBooth.id,
+            title: document.getElementById("prod-title").value.trim(),
+            description: desc || null,
+            price: Number(document.getElementById("prod-price").value),
+            stock: Number(document.getElementById("prod-stock").value),
+            lead_time_days: Number(document.getElementById("prod-lead").value),
+          });
+          showToast(createRes.status, "محصول جدید ثبت شد", "success");
+          loadMyBoothTab();
+        } catch (err) {
+          showToast(err.status, err.message, "error");
+        }
+      });
     });
 
     container.querySelectorAll(".open-prod-btn").forEach((btn) => {
@@ -703,7 +764,7 @@ function openEditProductModal(product) {
           <input type="number" id="edit-prod-stock" min="0" value="${product.stock}" />
         </div>
         <div class="field">
-          <label for="edit-prod-lead">زمان آماده‌سازی (روز)</label>
+          <label for="edit-prod-lead">آماده‌سازی (روز)</label>
           <input type="number" id="edit-prod-lead" min="1" value="${product.lead_time_days}" />
         </div>
       </div>
@@ -712,7 +773,7 @@ function openEditProductModal(product) {
         <textarea id="edit-prod-desc">${escapeHtml(product.description || "")}</textarea>
       </div>
       <div class="inline-form">
-        <button type="submit" class="btn btn-primary">ذخیره تغییرات</button>
+        <button type="submit" class="btn btn-primary" id="save-edit-prod">ذخیره تغییرات</button>
         <button type="button" class="btn btn-ghost" id="cancel-edit-prod">انصراف</button>
       </div>
     </form>
@@ -722,6 +783,7 @@ function openEditProductModal(product) {
   document.getElementById("cancel-edit-prod").addEventListener("click", closeModal);
   document.getElementById("edit-product-form").addEventListener("submit", async (e) => {
     e.preventDefault();
+    const btn = document.getElementById("save-edit-prod");
     const payload = {
       title: document.getElementById("edit-prod-title").value.trim(),
       price: Number(document.getElementById("edit-prod-price").value),
@@ -731,51 +793,143 @@ function openEditProductModal(product) {
     const desc = document.getElementById("edit-prod-desc").value.trim();
     if (desc) payload.description = desc;
 
-    try {
-      const res = await api.updateProduct(product.id, payload);
-      showToast(res.status, "محصول بروزرسانی شد", "success");
-      closeModal();
-      loadMyBoothTab();
-    } catch (err) {
-      showToast(err.status, err.message, "error");
-    }
+    await withButtonLoading(btn, "در حال ذخیره...", async () => {
+      try {
+        const res = await api.updateProduct(product.id, payload);
+        showToast(res.status, "محصول بروزرسانی شد", "success");
+        closeModal();
+        loadMyBoothTab();
+      } catch (err) {
+        showToast(err.status, err.message, "error");
+      }
+    });
   });
+}
+
+function renderAuthCard(container) {
+  const isRegister = state.authMode === "register";
+
+  container.innerHTML = `
+    <div class="card login-wrapper">
+      <div class="auth-switch" role="tablist">
+        <button type="button" class="auth-switch-btn ${!isRegister ? "active" : ""}" data-mode="login">ورود به حساب</button>
+        <button type="button" class="auth-switch-btn ${isRegister ? "active" : ""}" data-mode="register">ثبت‌نام جدید</button>
+      </div>
+
+      ${
+        isRegister
+          ? `
+        <h2 style="margin-bottom:4px; color:#083344">ساخت حساب کاربری</h2>
+        <p class="muted" style="margin-bottom:18px">پسورد با Argon2id هش می‌شود و نشست با جفت توکن Access/Refresh ساخته می‌شود.</p>
+        <form class="form-grid" id="register-form">
+          <div class="field">
+            <label for="reg-name">نام و نام خانوادگی</label>
+            <input id="reg-name" required minlength="2" maxlength="100" placeholder="مثلاً: احمد هوشمند" autocomplete="name" />
+          </div>
+          <div class="field">
+            <label for="reg-phone">شماره موبایل (۱۱ رقم با 09)</label>
+            <input id="reg-phone" class="ltr" required pattern="^09\\d{9}$" placeholder="09123456789" autocomplete="tel" />
+          </div>
+          <div class="field">
+            <label for="reg-email">ایمیل (اختیاری)</label>
+            <input type="email" id="reg-email" class="ltr" placeholder="example@mail.com" autocomplete="email" />
+          </div>
+          <div class="field">
+            <label for="reg-password">رمز عبور (حداقل ۸ کاراکتر)</label>
+            <div class="password-wrap">
+              <input type="password" id="reg-password" class="ltr" required minlength="8" maxlength="128" placeholder="••••••••" autocomplete="new-password" />
+              <button type="button" class="password-toggle" data-target="reg-password">نمایش</button>
+            </div>
+            <span class="field-hint">ترکیبی از حروف و اعداد انتخاب کنید.</span>
+          </div>
+          <button type="submit" class="btn btn-primary" id="reg-submit-btn">ثبت‌نام و ورود</button>
+        </form>
+      `
+          : `
+        <h2 style="margin-bottom:4px; color:#083344">ورود به حساب</h2>
+        <p class="muted" style="margin-bottom:18px">با شماره موبایل و رمز عبور خود وارد شوید.</p>
+        <form class="form-grid" id="login-form">
+          <div class="field">
+            <label for="login-phone">شماره موبایل (۱۱ رقم با 09)</label>
+            <input id="login-phone" class="ltr" required pattern="^09\\d{9}$" placeholder="09123456789" autocomplete="tel" />
+          </div>
+          <div class="field">
+            <label for="login-password">رمز عبور</label>
+            <div class="password-wrap">
+              <input type="password" id="login-password" class="ltr" required minlength="1" maxlength="128" placeholder="••••••••" autocomplete="current-password" />
+              <button type="button" class="password-toggle" data-target="login-password">نمایش</button>
+            </div>
+          </div>
+          <button type="submit" class="btn btn-primary" id="login-submit-btn">ورود و دریافت توکن</button>
+        </form>
+      `
+      }
+    </div>
+  `;
+
+  bindPasswordToggles(container);
+
+  container.querySelectorAll(".auth-switch-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.authMode = btn.dataset.mode;
+      renderAuthCard(container);
+    });
+  });
+
+  if (isRegister) {
+    document.getElementById("register-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("reg-submit-btn");
+      const emailRaw = document.getElementById("reg-email").value.trim();
+      const payload = {
+        full_name: document.getElementById("reg-name").value.trim(),
+        phone_number: document.getElementById("reg-phone").value.trim(),
+        password: document.getElementById("reg-password").value,
+        email: emailRaw || null,
+      };
+
+      await withButtonLoading(btn, "در حال ثبت‌نام...", async () => {
+        try {
+          const res = await api.register(payload);
+          api.setTokens(res.data.access_token, res.data.refresh_token);
+          showToast(res.status, `حساب ${res.data.user.full_name} ساخته شد`, "success");
+          await syncAuthUser();
+          loadAccountTab();
+        } catch (err) {
+          showToast(err.status, err.message, "error");
+        }
+      });
+    });
+  } else {
+    document.getElementById("login-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById("login-submit-btn");
+      const phone = document.getElementById("login-phone").value.trim();
+      const password = document.getElementById("login-password").value;
+
+      await withButtonLoading(btn, "در حال بررسی...", async () => {
+        try {
+          const res = await api.login(phone, password);
+          api.setTokens(res.data.access_token, res.data.refresh_token);
+          showToast(res.status, `خوش آمدید ${res.data.user.full_name}`, "success");
+          await syncAuthUser();
+          loadAccountTab();
+        } catch (err) {
+          showToast(err.status, err.message, "error");
+        }
+      });
+    });
+  }
 }
 
 async function loadAccountTab() {
   const container = document.getElementById("account-content");
   if (!state.user) {
-    container.innerHTML = `
-      <div class="card login-wrapper">
-        <h2 style="margin-bottom:6px">ورود یا ثبت‌نام سریع</h2>
-        <p class="muted" style="margin-bottom:18px">شماره موبایل را وارد کنید؛ اگر حساب نداشته باشید خودکار ساخته می‌شود.</p>
-        <form class="form-grid" id="login-form">
-          <div class="field">
-            <label for="login-phone">شماره موبایل (۱۱ رقم با 09)</label>
-            <input id="login-phone" class="ltr" required pattern="^09\\d{9}$" placeholder="09123456789" />
-          </div>
-          <button type="submit" class="btn btn-primary">ورود و دریافت توکن</button>
-        </form>
-      </div>
-    `;
-
-    document.getElementById("login-form").addEventListener("submit", async (e) => {
-      e.preventDefault();
-      const phone = document.getElementById("login-phone").value.trim();
-      try {
-        const res = await api.login(phone);
-        api.setToken(res.data.access_token);
-        showToast(res.status, `خوش آمدید ${res.data.user.full_name}`, "success");
-        await syncAuthUser();
-        loadAccountTab();
-      } catch (err) {
-        showToast(err.status, err.message, "error");
-      }
-    });
+    renderAuthCard(container);
     return;
   }
 
-  container.innerHTML = `<div class="muted">در حال بارگذاری پروفایل و آدرس‌ها...</div>`;
+  container.innerHTML = `<div class="grid cards-grid">${renderSkeletonGrid(2)}</div>`;
   try {
     const [meRes, addrRes] = await Promise.all([api.getMe(), api.listAddresses()]);
     state.user = meRes.data;
@@ -790,20 +944,20 @@ async function loadAccountTab() {
             <div class="stack" style="gap:6px">
               <div class="card-top">
                 <div class="card-title">${escapeHtml(a.recipient_name)}</div>
-                <span class="badge badge-neutral">${escapeHtml(a.province)}، ${escapeHtml(a.city)}</span>
+                <span class="badge badge-primary">${escapeHtml(a.province)}، ${escapeHtml(a.city)}</span>
               </div>
               <div class="muted">${escapeHtml(a.address_line)} ${a.plaque ? `(پلاک ${escapeHtml(a.plaque)})` : ""}</div>
               <div class="muted ltr" style="font-size:0.82rem">${escapeHtml(a.phone_number)}</div>
             </div>
             <div class="card-actions">
-              <button class="btn btn-ghost btn-sm edit-addr-btn" data-id="${a.id}">ویرایش</button>
+              <button class="btn btn-soft btn-sm edit-addr-btn" data-id="${a.id}">ویرایش</button>
               <button class="btn btn-danger btn-sm del-addr-btn" data-id="${a.id}">حذف</button>
             </div>
           </div>
         `
           )
           .join("")
-      : `<div class="empty-state">هنوز آدرسی ثبت نشده است.</div>`;
+      : `<div class="empty-state" style="grid-column: 1/-1">هنوز آدرسی ثبت نشده است.</div>`;
 
     container.innerHTML = `
       <div class="two-col" style="margin-bottom:24px">
@@ -830,9 +984,22 @@ async function loadAccountTab() {
               <input type="email" id="me-email" class="ltr" value="${escapeHtml(state.user.email || "")}" placeholder="example@mail.com" />
             </div>
             <div>
-              <button type="submit" class="btn btn-primary">بروزرسانی پروفایل</button>
+              <button type="submit" class="btn btn-primary" id="update-me-btn">بروزرسانی پروفایل</button>
             </div>
           </form>
+
+          <div class="security-box">
+            <div class="meta-row" style="justify-content:space-between">
+              <strong style="font-size:0.88rem; color:#083344">امنیت نشست (JWT + Rotation)</strong>
+              <span class="badge badge-success">توکن رفرش فعال</span>
+            </div>
+            <p class="muted" style="font-size:0.82rem">
+              در صورت انقضای Access Token، فرانت به‌طور خودکار با <code>/v1/auth/refresh</code> توکن جدید می‌گیرد.
+            </p>
+            <div>
+              <button type="button" class="btn btn-soft btn-sm" id="manual-refresh-btn">تست چرخش توکن (Refresh)</button>
+            </div>
+          </div>
         </div>
 
         <div class="card">
@@ -851,11 +1018,11 @@ async function loadAccountTab() {
             <div class="form-row">
               <div class="field">
                 <label for="addr-province">استان</label>
-                <input id="addr-province" required minlength="2" maxlength="100" placeholder="قم" />
+                <input id="addr-province" required minlength="2" maxlength="100" placeholder="فارس" />
               </div>
               <div class="field">
                 <label for="addr-city">شهر</label>
-                <input id="addr-city" required minlength="2" maxlength="100" placeholder="قم" />
+                <input id="addr-city" required minlength="2" maxlength="100" placeholder="شیراز" />
               </div>
               <div class="field">
                 <label for="addr-plaque">پلاک (اختیاری)</label>
@@ -868,7 +1035,7 @@ async function loadAccountTab() {
             </div>
             <div class="inline-form">
               <button type="submit" class="btn btn-primary" id="addr-submit-btn">ثبت آدرس</button>
-              <button type="button" class="btn btn-ghost hidden" id="addr-cancel-edit" style="display:none">لغو ویرایش</button>
+              <button type="button" class="btn btn-ghost" id="addr-cancel-edit" style="display:none">لغو ویرایش</button>
             </div>
           </form>
         </div>
@@ -882,19 +1049,38 @@ async function loadAccountTab() {
 
     document.getElementById("update-me-form").addEventListener("submit", async (e) => {
       e.preventDefault();
+      const btn = document.getElementById("update-me-btn");
       const payload = {};
       const fullName = document.getElementById("me-full-name").value.trim();
       const email = document.getElementById("me-email").value.trim();
       if (fullName) payload.full_name = fullName;
       if (email) payload.email = email;
-      try {
-        const res = await api.updateMe(payload);
-        showToast(res.status, "پروفایل بروزرسانی شد", "success");
-        await syncAuthUser();
-        loadAccountTab();
-      } catch (err) {
-        showToast(err.status, err.message, "error");
-      }
+
+      await withButtonLoading(btn, "در حال ذخیره...", async () => {
+        try {
+          const res = await api.updateMe(payload);
+          showToast(res.status, "پروفایل بروزرسانی شد", "success");
+          await syncAuthUser();
+          loadAccountTab();
+        } catch (err) {
+          showToast(err.status, err.message, "error");
+        }
+      });
+    });
+
+    const manualRefreshBtn = document.getElementById("manual-refresh-btn");
+    manualRefreshBtn.addEventListener("click", async () => {
+      await withButtonLoading(manualRefreshBtn, "در حال تمدید...", async () => {
+        const ok = await api.refreshSession();
+        if (ok) {
+          showToast(200, "جفت توکن جدید با موفقیت صادر و جایگزین شد", "success");
+        } else {
+          showToast(401, "توکن رفرش معتبر نبود؛ دوباره وارد شوید", "error");
+          state.user = null;
+          renderAuthHeader();
+          loadAccountTab();
+        }
+      });
     });
 
     const resetAddressForm = () => {
@@ -909,6 +1095,7 @@ async function loadAccountTab() {
 
     document.getElementById("address-form").addEventListener("submit", async (e) => {
       e.preventDefault();
+      const btn = document.getElementById("addr-submit-btn");
       const plaque = document.getElementById("addr-plaque").value.trim();
       const payload = {
         recipient_name: document.getElementById("addr-recipient").value.trim(),
@@ -918,19 +1105,21 @@ async function loadAccountTab() {
         address_line: document.getElementById("addr-line").value.trim(),
         plaque: plaque || null,
       };
-      try {
-        if (state.editingAddressId) {
-          const res = await api.updateAddress(state.editingAddressId, payload);
-          showToast(res.status, "آدرس ویرایش شد", "success");
-        } else {
-          const res = await api.createAddress(payload);
-          showToast(res.status, "آدرس جدید ثبت شد", "success");
+      await withButtonLoading(btn, "در حال ثبت...", async () => {
+        try {
+          if (state.editingAddressId) {
+            const res = await api.updateAddress(state.editingAddressId, payload);
+            showToast(res.status, "آدرس ویرایش شد", "success");
+          } else {
+            const res = await api.createAddress(payload);
+            showToast(res.status, "آدرس جدید ثبت شد", "success");
+          }
+          resetAddressForm();
+          loadAccountTab();
+        } catch (err) {
+          showToast(err.status, err.message, "error");
         }
-        resetAddressForm();
-        loadAccountTab();
-      } catch (err) {
-        showToast(err.status, err.message, "error");
-      }
+      });
     });
 
     container.querySelectorAll(".edit-addr-btn").forEach((btn) => {
@@ -978,6 +1167,18 @@ function bindGlobalEvents() {
   document.getElementById("modal-close").addEventListener("click", closeModal);
   document.getElementById("modal-overlay").addEventListener("click", (e) => {
     if (e.target.id === "modal-overlay") closeModal();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeModal();
+  });
+
+  window.addEventListener("auth:expired", () => {
+    state.user = null;
+    renderAuthHeader();
+    if (state.activeTab === "account" || state.activeTab === "my-booth") {
+      switchTab(state.activeTab);
+    }
   });
 
   document.getElementById("booth-filter-form").addEventListener("submit", (e) => {
