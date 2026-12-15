@@ -4,6 +4,7 @@ import time
 from collections import deque
 
 from fastapi import HTTPException, Request, status
+from src.config import settings
 
 
 class RateLimiter:
@@ -40,6 +41,8 @@ class RateLimiter:
         return request.client.host if request.client else "unknown"
 
     def __call__(self, request: Request) -> None:
+        if not settings.rate_limit_enabled:
+            return
         client_ip = self._get_client_ip(request)
         key = f"{self.key_prefix}:{client_ip}"
         now = time.monotonic()

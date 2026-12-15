@@ -4,25 +4,46 @@ Marketplace - API Design (v1)
 1. Auth & Users
 ==================================================
 
+POST /v1/auth/register
+ثبت‌نام کاربر جدید با رمز عبور (هش با Argon2id) و صدور جفت توکن Access و Refresh
+Request: full_name, phone_number, password, email (optional)
+Response: access_token, refresh_token, token_type, user (id, full_name, phone_number, email, has_booth, created_at)
+Status Codes: 201 (ثبت‌نام موفق), 409 (شماره موبایل یا ایمیل تکراری است), 422 (ورودی نامعتبر), 429 (محدودیت نرخ درخواست)
+
+
 POST /v1/auth/login
-ورود یا ثبت‌نام کاربر با شماره موبایل (وضعیت داشتن غرفه هم تغییر میکنه تا دکمه بالای سایت مشخص بشه)
-Request: phone_number
-Response: access_token, token_type, user (id, full_name, phone_number, has_booth)
-Status Codes: 200 (موفق), 400 (فرمت شماره موبایل غلط است)
+ورود کاربر با شماره موبایل و رمز عبور
+Request: phone_number, password
+Response: access_token, refresh_token, token_type, user (id, full_name, phone_number, email, has_booth, created_at)
+Status Codes: 200 (ورود موفق), 401 (شماره موبایل یا رمز عبور نادرست است), 429 (محدودیت نرخ درخواست)
+
+
+POST /v1/auth/refresh
+تمدید نشست با چرخش توکن (Token Rotation) و تشخیص استفاده مجدد (Reuse Detection)
+Request: refresh_token
+Response: access_token, refresh_token, token_type
+Status Codes: 200 (تمدید موفق), 401 (توکن نامعتبر، منقضی یا ابطال‌شده است), 429 (محدودیت نرخ درخواست)
+
+
+POST /v1/auth/logout
+خروج از حساب و ابطال Refresh Token در دیتابیس
+Request: refresh_token
+Response: detail
+Status Codes: 200 (خروج موفق)
 
 
 GET /v1/users/me
 گرفتن اطلاعات کاربر برای نمایش در صفحه پروفایل
-Request: Token
+Request: Bearer Token
 Response: id, full_name, phone_number, email, has_booth, created_at
 Status Codes: 200 (موفق), 401 (کاربر لاگین نیست)
 
 
 PATCH /v1/users/me
 ویرایش نام و ایمیل کاربر در صفحه پروفایل بعد از زدن دکمه ذخیره تغییرات
-Request: full_name, email (optional)
-Response: id, full_name, phone_number, email
-Status Codes: 200 (موفق), 400 (ورودی نامعتبر), 401, 409 (ایمیل تکراری است)
+Request: full_name (optional), email (optional)
+Response: id, full_name, phone_number, email, has_booth, created_at
+Status Codes: 200 (موفق), 401, 409 (ایمیل تکراری است), 422 (ورودی نامعتبر)
 
 
 ==================================================

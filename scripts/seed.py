@@ -11,6 +11,9 @@ import psycopg
 from faker import Faker
 
 from src.config import settings
+from src.utils.security import hash_password
+
+DEFAULT_SEED_PASSWORD = "SeedPass123!"
 
 PRESETS = {
     "empty": {
@@ -150,10 +153,11 @@ def seed(preset_name: str) -> None:
     with psycopg.connect(settings.database_url) as conn:
         with conn.cursor() as cur:
             cur.execute(
-                "TRUNCATE TABLE product_reviews, products, booths, user_addresses, users RESTART IDENTITY CASCADE"
+                "TRUNCATE TABLE refresh_tokens, product_reviews, products, booths, user_addresses, users RESTART IDENTITY CASCADE"
             )
 
             if num_users > 0:
+                password_hash = hash_password(DEFAULT_SEED_PASSWORD)
                 fake = Faker("fa_IR")
                 Faker.seed(42)
                 names_pool = [fake.name()[:100] for _ in range(1000)]
@@ -176,7 +180,7 @@ def seed(preset_name: str) -> None:
                 prices_pool = [p * 1000 for p in range(20, 5001)]
 
                 with cur.copy(
-                    "COPY users (id, full_name, phone_number, email, created_at) FROM STDIN"
+                    "COPY users (id, full_name, phone_number, email, password_hash, created_at) FROM STDIN"
                 ) as copy:
                     for i in range(1, num_users + 1):
                         copy.write_row(
@@ -185,6 +189,7 @@ def seed(preset_name: str) -> None:
                                 choice(names_pool),
                                 f"09{100_000_000 + i:09d}",
                                 f"user{i}@example.com",
+                                password_hash,
                                 choice(timestamps_year),
                             )
                         )
