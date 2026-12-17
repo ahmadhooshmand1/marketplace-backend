@@ -1,8 +1,8 @@
-from psycopg import Connection
+from psycopg import AsyncConnection
 
 
-def create_product(
-    db: Connection,
+async def create_product(
+    db: AsyncConnection,
     user_id: int,
     booth_id: int,
     title: str,
@@ -22,38 +22,53 @@ def create_product(
             id, booth_id, title, description,
             price, stock, lead_time_days, created_at
     """
-    return db.execute(
-        query,
-        (title, description, price, stock, lead_time_days, booth_id, user_id),
-    ).fetchone()
+    async with db.cursor() as cur:
+        await cur.execute(
+            query,
+            (title, description, price, stock, lead_time_days, booth_id, user_id),
+        )
+        return await cur.fetchone()
 
 
-def list_products(
-    db: Connection,
+async def list_products(
+    db: AsyncConnection,
     booth_id: int | None,
     min_price: int | None,
     max_price: int | None,
     limit: int,
     offset: int,
 ) -> list[dict]:
-    query = """
+    conditions = []
+    params: list[object] = []
+
+    if booth_id is not None:
+        conditions.append("booth_id = %s")
+        params.append(booth_id)
+    if min_price is not None:
+        conditions.append("price >= %s")
+        params.append(min_price)
+    if max_price is not None:
+        conditions.append("price <= %s")
+        params.append(max_price)
+
+    where_clause = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+    params.extend([limit, offset])
+
+    query = f"""
         SELECT
             id, booth_id, title, description,
             price, stock, lead_time_days, created_at
         FROM products
-        WHERE (%s::bigint IS NULL OR booth_id = %s)
-          AND (%s::bigint IS NULL OR price >= %s)
-          AND (%s::bigint IS NULL OR price <= %s)
+        {where_clause}
         ORDER BY created_at DESC
         LIMIT %s OFFSET %s
     """
-    return db.execute(
-        query,
-        (booth_id, booth_id, min_price, min_price, max_price, max_price, limit, offset),
-    ).fetchall()
+    async with db.cursor() as cur:
+        await cur.execute(query, params)
+        return await cur.fetchall()
 
 
-def get_product_by_id(db: Connection, product_id: int) -> dict | None:
+async def get_product_by_id(db: AsyncConnection, product_id: int) -> dict | None:
     query = """
         SELECT
             id, booth_id, title, description,
@@ -61,21 +76,25 @@ def get_product_by_id(db: Connection, product_id: int) -> dict | None:
         FROM products
         WHERE id = %s
     """
-    return db.execute(query, (product_id,)).fetchone()
+    async with db.cursor() as cur:
+        await cur.execute(query, (product_id,))
+        return await cur.fetchone()
 
 
-def get_product_owner(db: Connection, product_id: int) -> dict | None:
+async def get_product_owner(db: AsyncConnection, product_id: int) -> dict | None:
     query = """
         SELECT p.id, b.user_id AS owner_id
         FROM products p
         JOIN booths b ON p.booth_id = b.id
         WHERE p.id = %s
     """
-    return db.execute(query, (product_id,)).fetchone()
+    async with db.cursor() as cur:
+        await cur.execute(query, (product_id,))
+        return await cur.fetchone()
 
 
-def update_product(
-    db: Connection,
+async def update_product(
+    db: AsyncConnection,
     product_id: int,
     user_id: int,
     title: str | None,
@@ -98,17 +117,23 @@ def update_product(
             p.id, p.booth_id, p.title, p.description,
             p.price, p.stock, p.lead_time_days, p.created_at
     """
-    return db.execute(
-        query,
-        (title, description, price, stock, lead_time_days, product_id, user_id),
-    ).fetchone()
+    async with db.cursor() as cur:
+        await cur.execute(
+            query,
+            (title, description, price, stock, lead_time_days, product_id, user_id),
+        )
+        return await cur.fetchone()
 
 
-def delete_product(db: Connection, product_id: int, user_id: int) -> dict | None:
+async def delete_product(
+    db: AsyncConnection, product_id: int, user_id: int
+) -> dict | None:
     query = """
         DELETE FROM products p
         USING booths b
         WHERE p.id = %s AND p.booth_id = b.id AND b.user_id = %s
         RETURNING p.id
     """
-    return db.execute(query, (product_id, user_id)).fetchone()
+    async with db.cursor() as cur:
+        await cur.execute(query, (product_id, user_id))
+        return await cur.fetchone()

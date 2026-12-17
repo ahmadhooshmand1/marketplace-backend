@@ -18,7 +18,7 @@ CREATE TABLE user_addresses (
     plaque VARCHAR(20),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
-CREATE INDEX idx_user_addresses_user_id ON user_addresses (user_id);
+CREATE INDEX idx_user_addresses_user_id_created_at ON user_addresses (user_id, created_at DESC);
 
 CREATE TABLE booths (
     id BIGSERIAL PRIMARY KEY,
@@ -29,6 +29,8 @@ CREATE TABLE booths (
     description TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
+CREATE INDEX idx_booths_city_created_at ON booths (city, created_at DESC);
+CREATE INDEX idx_booths_created_at ON booths (created_at DESC);
 
 CREATE TABLE products (
     id BIGSERIAL PRIMARY KEY,
@@ -40,7 +42,9 @@ CREATE TABLE products (
     lead_time_days INT DEFAULT 1,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
-CREATE INDEX idx_products_booth_id ON products (booth_id);
+CREATE INDEX idx_products_booth_id_created_at ON products (booth_id, created_at DESC);
+CREATE INDEX idx_products_created_at_price ON products (created_at DESC, price);
+CREATE INDEX idx_products_price ON products (price);
 
 CREATE TABLE product_reviews (
     id BIGSERIAL PRIMARY KEY,
@@ -51,7 +55,7 @@ CREATE TABLE product_reviews (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX idx_product_reviews_user_id ON product_reviews (user_id);
-CREATE INDEX idx_product_reviews_product_id ON product_reviews (product_id);
+CREATE INDEX idx_product_reviews_product_id_created_at ON product_reviews (product_id, created_at DESC);
 
 CREATE TABLE coupons (
     id BIGSERIAL PRIMARY KEY,
@@ -68,7 +72,6 @@ CREATE TABLE carts (
     user_id BIGINT UNIQUE NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
-
 
 CREATE TABLE cart_items (
     id BIGSERIAL PRIMARY KEY,

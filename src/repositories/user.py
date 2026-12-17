@@ -1,7 +1,7 @@
-from psycopg import Connection
+from psycopg import AsyncConnection
 
 
-def get_user_by_phone(db: Connection, phone_number: str) -> dict | None:
+async def get_user_by_phone(db: AsyncConnection, phone_number: str) -> dict | None:
     query = """
         SELECT
             u.id,
@@ -13,10 +13,14 @@ def get_user_by_phone(db: Connection, phone_number: str) -> dict | None:
         FROM users u
         WHERE u.phone_number = %s
     """
-    return db.execute(query, (phone_number,)).fetchone()
+    async with db.cursor() as cur:
+        await cur.execute(query, (phone_number,))
+        return await cur.fetchone()
 
 
-def get_user_auth_by_phone(db: Connection, phone_number: str) -> dict | None:
+async def get_user_auth_by_phone(
+    db: AsyncConnection, phone_number: str
+) -> dict | None:
     query = """
         SELECT
             u.id,
@@ -29,10 +33,12 @@ def get_user_auth_by_phone(db: Connection, phone_number: str) -> dict | None:
         FROM users u
         WHERE u.phone_number = %s
     """
-    return db.execute(query, (phone_number,)).fetchone()
+    async with db.cursor() as cur:
+        await cur.execute(query, (phone_number,))
+        return await cur.fetchone()
 
 
-def get_user_by_id(db: Connection, user_id: int) -> dict | None:
+async def get_user_by_id(db: AsyncConnection, user_id: int) -> dict | None:
     query = """
         SELECT
             u.id,
@@ -44,16 +50,20 @@ def get_user_by_id(db: Connection, user_id: int) -> dict | None:
         FROM users u
         WHERE u.id = %s
     """
-    return db.execute(query, (user_id,)).fetchone()
+    async with db.cursor() as cur:
+        await cur.execute(query, (user_id,))
+        return await cur.fetchone()
 
 
-def get_user_by_email(db: Connection, email: str) -> dict | None:
+async def get_user_by_email(db: AsyncConnection, email: str) -> dict | None:
     query = "SELECT id, email FROM users WHERE email = %s"
-    return db.execute(query, (email,)).fetchone()
+    async with db.cursor() as cur:
+        await cur.execute(query, (email,))
+        return await cur.fetchone()
 
 
-def create_user(
-    db: Connection,
+async def create_user(
+    db: AsyncConnection,
     full_name: str,
     phone_number: str,
     password_hash: str,
@@ -64,11 +74,13 @@ def create_user(
         VALUES (%s, %s, %s, %s)
         RETURNING id, full_name, phone_number, email, created_at, FALSE AS has_booth
     """
-    return db.execute(query, (full_name, phone_number, email, password_hash)).fetchone()
+    async with db.cursor() as cur:
+        await cur.execute(query, (full_name, phone_number, email, password_hash))
+        return await cur.fetchone()
 
 
-def update_user(
-    db: Connection, user_id: int, full_name: str | None, email: str | None
+async def update_user(
+    db: AsyncConnection, user_id: int, full_name: str | None, email: str | None
 ) -> dict | None:
     query = """
         UPDATE users
@@ -78,4 +90,6 @@ def update_user(
         WHERE id = %s
         RETURNING id, full_name, phone_number, email
     """
-    return db.execute(query, (full_name, email, user_id)).fetchone()
+    async with db.cursor() as cur:
+        await cur.execute(query, (full_name, email, user_id))
+        return await cur.fetchone()

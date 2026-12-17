@@ -1,13 +1,13 @@
 from fastapi import HTTPException, status
-from psycopg import Connection, errors
+from psycopg import AsyncConnection, errors
 
 from src.repositories import booth as booth_repo
 from src.schemas.booth import BoothCreate, BoothUpdate
 
 
-def create_booth(db: Connection, user_id: int, body: BoothCreate) -> dict:
+async def create_booth(db: AsyncConnection, user_id: int, body: BoothCreate) -> dict:
     try:
-        booth = booth_repo.create_booth(
+        booth = await booth_repo.create_booth(
             db=db,
             user_id=user_id,
             name=body.name,
@@ -16,7 +16,7 @@ def create_booth(db: Connection, user_id: int, body: BoothCreate) -> dict:
             description=body.description,
         )
     except errors.UniqueViolation as exc:
-        db.rollback()
+        await db.rollback()
         constraint = exc.diag.constraint_name or ""
         if "user_id" in constraint:
             detail = "User already has a booth"
@@ -26,22 +26,22 @@ def create_booth(db: Connection, user_id: int, body: BoothCreate) -> dict:
             status_code=status.HTTP_409_CONFLICT,
             detail=detail,
         )
-    db.commit()
+    await db.commit()
     return booth
 
 
-def list_booths(
-    db: Connection, city: str | None, limit: int, offset: int
+async def list_booths(
+    db: AsyncConnection, city: str | None, limit: int, offset: int
 ) -> list[dict]:
-    return booth_repo.list_booths(db, city, limit, offset)
+    return await booth_repo.list_booths(db, city, limit, offset)
 
 
-def list_my_booths(db: Connection, user_id: int) -> list[dict]:
-    return booth_repo.get_booths_by_user(db, user_id)
+async def list_my_booths(db: AsyncConnection, user_id: int) -> list[dict]:
+    return await booth_repo.get_booths_by_user(db, user_id)
 
 
-def get_booth(db: Connection, booth_id: int) -> dict:
-    booth = booth_repo.get_booth_by_id(db, booth_id)
+async def get_booth(db: AsyncConnection, booth_id: int) -> dict:
+    booth = await booth_repo.get_booth_by_id(db, booth_id)
     if not booth:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -50,8 +50,8 @@ def get_booth(db: Connection, booth_id: int) -> dict:
     return booth
 
 
-def get_booth_by_slug(db: Connection, slug: str) -> dict:
-    booth = booth_repo.get_booth_by_slug(db, slug)
+async def get_booth_by_slug(db: AsyncConnection, slug: str) -> dict:
+    booth = await booth_repo.get_booth_by_slug(db, slug)
     if not booth:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -60,10 +60,8 @@ def get_booth_by_slug(db: Connection, slug: str) -> dict:
     return booth
 
 
-def update_booth(
-    db: Connection, user_id: int, body: BoothUpdate
-) -> dict:
-    booth = booth_repo.update_booth(
+async def update_booth(db: AsyncConnection, user_id: int, body: BoothUpdate) -> dict:
+    booth = await booth_repo.update_booth(
         db=db,
         user_id=user_id,
         name=body.name,
@@ -75,12 +73,12 @@ def update_booth(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Booth not found",
         )
-    db.commit()
+    await db.commit()
     return booth
 
 
-def delete_booth(db: Connection, user_id: int, booth_id: int) -> None:
-    booth = booth_repo.get_booth_by_id(db, booth_id)
+async def delete_booth(db: AsyncConnection, user_id: int, booth_id: int) -> None:
+    booth = await booth_repo.get_booth_by_id(db, booth_id)
     if not booth:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -93,9 +91,9 @@ def delete_booth(db: Connection, user_id: int, booth_id: int) -> None:
         )
 
     try:
-        deleted = booth_repo.delete_booth(db, booth_id, user_id)
+        deleted = await booth_repo.delete_booth(db, booth_id, user_id)
     except errors.ForeignKeyViolation:
-        db.rollback()
+        await db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Cannot delete a booth whose products are used in existing orders",
@@ -106,4 +104,4 @@ def delete_booth(db: Connection, user_id: int, booth_id: int) -> None:
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Booth not found",
         )
-    db.commit()
+    await db.commit()

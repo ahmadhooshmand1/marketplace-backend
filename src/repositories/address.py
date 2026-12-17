@@ -1,8 +1,8 @@
-from psycopg import Connection
+from psycopg import AsyncConnection
 
 
-def create_address(
-    db: Connection,
+async def create_address(
+    db: AsyncConnection,
     user_id: int,
     recipient_name: str,
     phone_number: str,
@@ -20,13 +20,23 @@ def create_address(
             id, user_id, recipient_name, phone_number,
             province, city, address_line, plaque, created_at
     """
-    return db.execute(
-        query,
-        (user_id, recipient_name, phone_number, province, city, address_line, plaque),
-    ).fetchone()
+    async with db.cursor() as cur:
+        await cur.execute(
+            query,
+            (
+                user_id,
+                recipient_name,
+                phone_number,
+                province,
+                city,
+                address_line,
+                plaque,
+            ),
+        )
+        return await cur.fetchone()
 
 
-def get_addresses_by_user(db: Connection, user_id: int) -> list[dict]:
+async def get_addresses_by_user(db: AsyncConnection, user_id: int) -> list[dict]:
     query = """
         SELECT
             id, user_id, recipient_name, phone_number,
@@ -35,10 +45,14 @@ def get_addresses_by_user(db: Connection, user_id: int) -> list[dict]:
         WHERE user_id = %s
         ORDER BY created_at DESC
     """
-    return db.execute(query, (user_id,)).fetchall()
+    async with db.cursor() as cur:
+        await cur.execute(query, (user_id,))
+        return await cur.fetchall()
 
 
-def get_address_by_id(db: Connection, address_id: int, user_id: int) -> dict | None:
+async def get_address_by_id(
+    db: AsyncConnection, address_id: int, user_id: int
+) -> dict | None:
     query = """
         SELECT
             id, user_id, recipient_name, phone_number,
@@ -46,11 +60,13 @@ def get_address_by_id(db: Connection, address_id: int, user_id: int) -> dict | N
         FROM user_addresses
         WHERE id = %s AND user_id = %s
     """
-    return db.execute(query, (address_id, user_id)).fetchone()
+    async with db.cursor() as cur:
+        await cur.execute(query, (address_id, user_id))
+        return await cur.fetchone()
 
 
-def update_address(
-    db: Connection,
+async def update_address(
+    db: AsyncConnection,
     address_id: int,
     user_id: int,
     recipient_name: str | None,
@@ -74,25 +90,31 @@ def update_address(
             id, user_id, recipient_name, phone_number,
             province, city, address_line, plaque, created_at
     """
-    return db.execute(
-        query,
-        (
-            recipient_name,
-            phone_number,
-            province,
-            city,
-            address_line,
-            plaque,
-            address_id,
-            user_id,
-        ),
-    ).fetchone()
+    async with db.cursor() as cur:
+        await cur.execute(
+            query,
+            (
+                recipient_name,
+                phone_number,
+                province,
+                city,
+                address_line,
+                plaque,
+                address_id,
+                user_id,
+            ),
+        )
+        return await cur.fetchone()
 
 
-def delete_address(db: Connection, address_id: int, user_id: int) -> dict | None:
+async def delete_address(
+    db: AsyncConnection, address_id: int, user_id: int
+) -> dict | None:
     query = """
         DELETE FROM user_addresses
         WHERE id = %s AND user_id = %s
         RETURNING id
     """
-    return db.execute(query, (address_id, user_id)).fetchone()
+    async with db.cursor() as cur:
+        await cur.execute(query, (address_id, user_id))
+        return await cur.fetchone()

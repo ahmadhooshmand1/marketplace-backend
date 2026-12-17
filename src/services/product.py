@@ -1,13 +1,15 @@
 from fastapi import HTTPException, status
-from psycopg import Connection, errors
+from psycopg import AsyncConnection, errors
 
 from src.repositories import booth as booth_repo
 from src.repositories import product as product_repo
 from src.schemas.product import ProductCreate, ProductUpdate
 
 
-def create_product(db: Connection, user_id: int, body: ProductCreate) -> dict:
-    booth = booth_repo.get_booth_by_id(db, body.booth_id)
+async def create_product(
+    db: AsyncConnection, user_id: int, body: ProductCreate
+) -> dict:
+    booth = await booth_repo.get_booth_by_id(db, body.booth_id)
     if not booth:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -19,7 +21,7 @@ def create_product(db: Connection, user_id: int, body: ProductCreate) -> dict:
             detail="You do not have permission to add products to this booth",
         )
 
-    product = product_repo.create_product(
+    product = await product_repo.create_product(
         db=db,
         user_id=user_id,
         booth_id=body.booth_id,
@@ -34,44 +36,44 @@ def create_product(db: Connection, user_id: int, body: ProductCreate) -> dict:
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Booth not found",
         )
-    db.commit()
+    await db.commit()
     return product
 
 
-def list_products(
-    db: Connection,
+async def list_products(
+    db: AsyncConnection,
     booth_id: int | None,
     min_price: int | None,
     max_price: int | None,
     limit: int,
     offset: int,
 ) -> list[dict]:
-    return product_repo.list_products(
+    return await product_repo.list_products(
         db, booth_id, min_price, max_price, limit, offset
     )
 
 
-def list_booth_products(
-    db: Connection,
+async def list_booth_products(
+    db: AsyncConnection,
     booth_id: int,
     min_price: int | None,
     max_price: int | None,
     limit: int,
     offset: int,
 ) -> list[dict]:
-    booth = booth_repo.get_booth_by_id(db, booth_id)
+    booth = await booth_repo.get_booth_by_id(db, booth_id)
     if not booth:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Booth not found",
         )
-    return product_repo.list_products(
+    return await product_repo.list_products(
         db, booth_id, min_price, max_price, limit, offset
     )
 
 
-def get_product(db: Connection, product_id: int) -> dict:
-    product = product_repo.get_product_by_id(db, product_id)
+async def get_product(db: AsyncConnection, product_id: int) -> dict:
+    product = await product_repo.get_product_by_id(db, product_id)
     if not product:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -80,10 +82,10 @@ def get_product(db: Connection, product_id: int) -> dict:
     return product
 
 
-def update_product(
-    db: Connection, user_id: int, product_id: int, body: ProductUpdate
+async def update_product(
+    db: AsyncConnection, user_id: int, product_id: int, body: ProductUpdate
 ) -> dict:
-    owner_row = product_repo.get_product_owner(db, product_id)
+    owner_row = await product_repo.get_product_owner(db, product_id)
     if not owner_row:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -95,7 +97,7 @@ def update_product(
             detail="You do not have permission to update this product",
         )
 
-    product = product_repo.update_product(
+    product = await product_repo.update_product(
         db=db,
         product_id=product_id,
         user_id=user_id,
@@ -110,12 +112,12 @@ def update_product(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Product not found",
         )
-    db.commit()
+    await db.commit()
     return product
 
 
-def delete_product(db: Connection, user_id: int, product_id: int) -> None:
-    owner_row = product_repo.get_product_owner(db, product_id)
+async def delete_product(db: AsyncConnection, user_id: int, product_id: int) -> None:
+    owner_row = await product_repo.get_product_owner(db, product_id)
     if not owner_row:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -128,9 +130,9 @@ def delete_product(db: Connection, user_id: int, product_id: int) -> None:
         )
 
     try:
-        deleted = product_repo.delete_product(db, product_id, user_id)
+        deleted = await product_repo.delete_product(db, product_id, user_id)
     except errors.ForeignKeyViolation:
-        db.rollback()
+        await db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Cannot delete a product used in existing orders",
@@ -141,4 +143,4 @@ def delete_product(db: Connection, user_id: int, product_id: int) -> None:
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Product not found",
         )
-    db.commit()
+    await db.commit()

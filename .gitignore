@@ -11,3 +11,4 @@ __pycache__/
 !.env.example
 Locust_*.html
 report_*.html
+reports/

@@ -1,10 +1,10 @@
-from collections.abc import Generator
+from collections.abc import AsyncGenerator
 
-import psycopg
+from psycopg import AsyncConnection
 
 from src.connections.postgresql import pool
 
 
-def get_db() -> Generator[psycopg.Connection, None, None]:
-    with pool.connection() as conn:
+async def get_db() -> AsyncGenerator[AsyncConnection, None]:
+    async with pool.connection() as conn:
         yield conn

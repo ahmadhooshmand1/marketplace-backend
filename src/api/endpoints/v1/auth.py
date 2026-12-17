@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, status
-from psycopg import Connection
+from psycopg import AsyncConnection
 
 from src.api.dependencies import get_db
 from src.schemas.auth import (
@@ -27,8 +27,8 @@ router = APIRouter(prefix="/v1/auth", tags=["Auth"])
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(register_rate_limiter)],
 )
-def register(body: RegisterRequest, db: Connection = Depends(get_db)):
-    return auth_service.register(db, body)
+async def register(body: RegisterRequest):
+    return await auth_service.register(body)
 
 
 @router.post(
@@ -36,8 +36,8 @@ def register(body: RegisterRequest, db: Connection = Depends(get_db)):
     response_model=AuthResponse,
     dependencies=[Depends(login_rate_limiter)],
 )
-def login(body: LoginRequest, db: Connection = Depends(get_db)):
-    return auth_service.login(db, body)
+async def login(body: LoginRequest):
+    return await auth_service.login(body)
 
 
 @router.post(
@@ -45,10 +45,10 @@ def login(body: LoginRequest, db: Connection = Depends(get_db)):
     response_model=TokenResponse,
     dependencies=[Depends(refresh_rate_limiter)],
 )
-def refresh(body: RefreshRequest, db: Connection = Depends(get_db)):
-    return auth_service.refresh(db, body.refresh_token)
+async def refresh(body: RefreshRequest, db: AsyncConnection = Depends(get_db)):
+    return await auth_service.refresh(db, body.refresh_token)
 
 
 @router.post("/logout", response_model=LogoutResponse)
-def logout(body: LogoutRequest, db: Connection = Depends(get_db)):
-    return auth_service.logout(db, body.refresh_token)
+async def logout(body: LogoutRequest, db: AsyncConnection = Depends(get_db)):
+    return await auth_service.logout(db, body.refresh_token)

@@ -1,21 +1,21 @@
 from psycopg.rows import dict_row
-from psycopg_pool import ConnectionPool
+from psycopg_pool import AsyncConnectionPool
 
 from src.config import settings
 
-pool = ConnectionPool(
+pool = AsyncConnectionPool(
     conninfo=settings.database_url,
-    min_size=1,
-    max_size=10,
+    min_size=5,
+    max_size=30,
+    timeout=10.0,
     open=False,
-    check=ConnectionPool.check_connection,
     kwargs={"row_factory": dict_row},
 )
 
 
-def open_db_pool() -> None:
-    pool.open()
+async def open_db_pool() -> None:
+    await pool.open()
 
 
-def close_db_pool() -> None:
-    pool.close()
+async def close_db_pool() -> None:
+    await pool.close()

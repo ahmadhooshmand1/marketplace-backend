@@ -1,8 +1,8 @@
-from psycopg import Connection
+from psycopg import AsyncConnection
 
 
-def create_review(
-    db: Connection,
+async def create_review(
+    db: AsyncConnection,
     user_id: int,
     product_id: int,
     rating: int,
@@ -13,11 +13,13 @@ def create_review(
         VALUES (%s, %s, %s, %s)
         RETURNING id, user_id, product_id, rating, comment, created_at
     """
-    return db.execute(query, (user_id, product_id, rating, comment)).fetchone()
+    async with db.cursor() as cur:
+        await cur.execute(query, (user_id, product_id, rating, comment))
+        return await cur.fetchone()
 
 
-def list_product_reviews(
-    db: Connection, product_id: int, limit: int, offset: int
+async def list_product_reviews(
+    db: AsyncConnection, product_id: int, limit: int, offset: int
 ) -> list[dict]:
     query = """
         SELECT id, user_id, product_id, rating, comment, created_at
@@ -26,4 +28,6 @@ def list_product_reviews(
         ORDER BY created_at DESC
         LIMIT %s OFFSET %s
     """
-    return db.execute(query, (product_id, limit, offset)).fetchall()
+    async with db.cursor() as cur:
+        await cur.execute(query, (product_id, limit, offset))
+        return await cur.fetchall()

@@ -1,7 +1,8 @@
 from contextlib import asynccontextmanager
+
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from psycopg import Connection
+from psycopg import AsyncConnection
 
 from src.api.dependencies import get_db
 from src.api.endpoints.v1.address import router as address_router
@@ -15,9 +16,9 @@ from src.connections.postgresql import close_db_pool, open_db_pool
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    open_db_pool()
+    await open_db_pool()
     yield
-    close_db_pool()
+    await close_db_pool()
 
 
 app = FastAPI(title="marketplace Backend API", lifespan=lifespan)
@@ -38,8 +39,10 @@ app.include_router(review_router)
 
 
 @app.get("/health")
-def health_check(db: Connection = Depends(get_db)):
-    result = db.execute("SELECT current_database()").fetchone()
+async def health_check(db: AsyncConnection = Depends(get_db)):
+    async with db.cursor() as cur:
+        await cur.execute("SELECT current_database()")
+        result = await cur.fetchone()
     return {
         "status": "ok",
         "database": result["current_database"],
