@@ -15,6 +15,10 @@ class Settings(BaseSettings):
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7
     rate_limit_enabled: bool = True
 
+    REDIS_URL: str = "redis://127.0.0.1:6379/0"
+    cache_enabled: bool = True
+    platform_cache_ttl_seconds: int = 60
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     @property

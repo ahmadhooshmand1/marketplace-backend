@@ -7,6 +7,7 @@ from src.repositories import booth as booth_repo
 from src.repositories import cart as cart_repo
 from src.repositories import order as order_repo
 from src.schemas.order import OrderCreate, OrderStatusUpdate
+from src.services import analytics as analytics_service
 from src.services import coupon as coupon_service
 from src.services import wallet as wallet_service
 
@@ -157,6 +158,8 @@ async def create_order(
         await db.rollback()
         raise
 
+    await analytics_service.invalidate_booth_sales_cache(booth_ids)
+
     result = dict(order)
     result["items"] = created_items
     return result
@@ -230,5 +233,6 @@ async def update_my_booth_order_status(
 
     updated = await order_repo.update_order_status(db, order_id, body.status)
     await db.commit()
+    await analytics_service.invalidate_booth_sales_cache({booths[0]["id"]})
     enriched = await _attach_items(db, [updated])
     return enriched[0]

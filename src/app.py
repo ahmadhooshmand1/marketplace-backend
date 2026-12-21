@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from src.api.endpoints.v1.address import router as address_router
+from src.api.endpoints.v1.analytics import router as analytics_router
 from src.api.endpoints.v1.auth import router as auth_router
 from src.api.endpoints.v1.booth import router as booth_router
 from src.api.endpoints.v1.cart import router as cart_router
@@ -14,12 +15,15 @@ from src.api.endpoints.v1.review import router as review_router
 from src.api.endpoints.v1.user import router as user_router
 from src.api.endpoints.v1.wallet import router as wallet_router
 from src.connections.postgresql import close_db_pool, open_db_pool, pool
+from src.connections.redis import close_redis, open_redis, redis_ping
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await open_db_pool()
+    await open_redis()
     yield
+    await close_redis()
     await close_db_pool()
 
 
@@ -43,6 +47,7 @@ app.include_router(cart_router)
 app.include_router(wallet_router)
 app.include_router(coupon_router)
 app.include_router(order_router)
+app.include_router(analytics_router)
 
 
 @app.get("/health", tags=["Health"])
@@ -51,4 +56,8 @@ async def health_check():
         async with conn.cursor() as cur:
             await cur.execute("SELECT current_database() AS db")
             row = await cur.fetchone()
-    return {"status": "ok", "database": row["db"]}
+    return {
+        "status": "ok",
+        "database": row["db"],
+        "redis": "ok" if await redis_ping() else "unavailable",
+    }
