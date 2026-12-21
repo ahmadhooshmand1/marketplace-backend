@@ -161,35 +161,65 @@ async def get_order_items_by_order_ids(
 
 
 async def list_orders_by_user(
-    db: AsyncConnection, user_id: int, limit: int, offset: int
+    db: AsyncConnection,
+    user_id: int,
+    limit: int,
+    offset: int,
+    q: str | None = None,
 ) -> list[dict]:
-    query = """
+    params: list = [user_id]
+    search_clause = ""
+    if q is not None and q.strip():
+        search_clause = """
+            AND EXISTS (
+                SELECT 1
+                FROM order_items oi
+                INNER JOIN products p ON p.id = oi.product_id
+                WHERE oi.order_id = o.id AND p.title ILIKE %s
+            )
+        """
+        params.append(f"%{q.strip()}%")
+
+    params.extend([limit, offset])
+    query = f"""
         SELECT
-            id,
-            user_id,
-            address_id,
-            items_total,
-            discount_amount,
-            shipping_fee,
-            service_fee,
-            final_amount,
-            payment_method,
-            status,
-            created_at
-        FROM orders
-        WHERE user_id = %s
-        ORDER BY created_at DESC, id DESC
+            o.id,
+            o.user_id,
+            o.address_id,
+            o.items_total,
+            o.discount_amount,
+            o.shipping_fee,
+            o.service_fee,
+            o.final_amount,
+            o.payment_method,
+            o.status,
+            o.created_at
+        FROM orders o
+        WHERE o.user_id = %s
+        {search_clause}
+        ORDER BY o.created_at DESC, o.id DESC
         LIMIT %s OFFSET %s
     """
     async with db.cursor() as cur:
-        await cur.execute(query, (user_id, limit, offset))
+        await cur.execute(query, params)
         return await cur.fetchall()
 
 
 async def list_orders_by_booth(
-    db: AsyncConnection, booth_id: int, limit: int, offset: int
+    db: AsyncConnection,
+    booth_id: int,
+    limit: int,
+    offset: int,
+    q: str | None = None,
 ) -> list[dict]:
-    query = """
+    params: list = [booth_id]
+    extra_filter = ""
+    if q is not None and q.strip():
+        extra_filter = "AND p.title ILIKE %s"
+        params.append(f"%{q.strip()}%")
+
+    params.extend([limit, offset])
+    query = f"""
         SELECT DISTINCT
             o.id,
             o.user_id,
@@ -205,12 +235,12 @@ async def list_orders_by_booth(
         FROM orders o
         INNER JOIN order_items oi ON oi.order_id = o.id
         INNER JOIN products p ON p.id = oi.product_id
-        WHERE p.booth_id = %s
+        WHERE p.booth_id = %s {extra_filter}
         ORDER BY o.created_at DESC, o.id DESC
         LIMIT %s OFFSET %s
     """
     async with db.cursor() as cur:
-        await cur.execute(query, (booth_id, limit, offset))
+        await cur.execute(query, params)
         return await cur.fetchall()
 
 

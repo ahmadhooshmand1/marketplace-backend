@@ -1,3 +1,5 @@
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
 CREATE TABLE users (
     id BIGSERIAL PRIMARY KEY,
     full_name VARCHAR(100) NOT NULL,
@@ -45,6 +47,8 @@ CREATE TABLE products (
 CREATE INDEX idx_products_booth_id_created_at ON products (booth_id, created_at DESC);
 CREATE INDEX idx_products_created_at_price ON products (created_at DESC, price);
 CREATE INDEX idx_products_price ON products (price);
+CREATE INDEX idx_products_price_id ON products (price ASC, id DESC);
+CREATE INDEX idx_products_title_trgm ON products USING GIN (title gin_trgm_ops);
 
 CREATE TABLE product_reviews (
     id BIGSERIAL PRIMARY KEY,
@@ -56,6 +60,7 @@ CREATE TABLE product_reviews (
 );
 CREATE INDEX idx_product_reviews_user_id ON product_reviews (user_id);
 CREATE INDEX idx_product_reviews_product_id_created_at ON product_reviews (product_id, created_at DESC);
+CREATE INDEX idx_product_reviews_product_rating ON product_reviews (product_id) INCLUDE (rating);
 
 CREATE TABLE coupons (
     id BIGSERIAL PRIMARY KEY,
@@ -98,6 +103,7 @@ CREATE TABLE orders (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX idx_orders_user_id ON orders (user_id);
+CREATE INDEX idx_orders_user_created_id ON orders (user_id, created_at DESC, id DESC);
 CREATE INDEX idx_orders_address_id ON orders (address_id);
 
 CREATE TABLE order_items (
@@ -109,6 +115,7 @@ CREATE TABLE order_items (
 );
 CREATE INDEX idx_order_items_order_id ON order_items (order_id);
 CREATE INDEX idx_order_items_product_id ON order_items (product_id);
+CREATE INDEX idx_order_items_product_qty ON order_items (product_id) INCLUDE (quantity);
 
 CREATE TABLE wallets (
     id BIGSERIAL PRIMARY KEY,
@@ -126,6 +133,7 @@ CREATE TABLE wallet_transactions (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 CREATE INDEX idx_wallet_transactions_wallet_id ON wallet_transactions (wallet_id);
+CREATE INDEX idx_wallet_tx_wallet_created_id ON wallet_transactions (wallet_id, created_at DESC, id DESC);
 
 CREATE TABLE refresh_tokens (
     id BIGSERIAL PRIMARY KEY,

@@ -24,12 +24,13 @@ async def create_order(
 
 @router.get("/v1/users/me/orders", response_model=list[OrderResponse])
 async def list_my_orders(
+    q: str | None = Query(default=None, min_length=1, max_length=100),
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     user_id: int = Depends(get_current_user_id),
     db: AsyncConnection = Depends(get_db),
 ):
-    return await order_service.list_my_orders(db, user_id, limit, offset)
+    return await order_service.list_my_orders(db, user_id, limit, offset, q=q)
 
 
 @router.get("/v1/users/me/orders/{order_id}", response_model=OrderResponse)
@@ -43,12 +44,13 @@ async def get_my_order(
 
 @router.get("/v1/booths/me/orders", response_model=list[OrderResponse])
 async def list_my_booth_orders(
+    q: str | None = Query(default=None, min_length=1, max_length=100),
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     user_id: int = Depends(get_current_user_id),
     db: AsyncConnection = Depends(get_db),
 ):
-    return await order_service.list_my_booth_orders(db, user_id, limit, offset)
+    return await order_service.list_my_booth_orders(db, user_id, limit, offset, q=q)
 
 
 @router.patch("/v1/booths/me/orders/{order_id}", response_model=OrderResponse)

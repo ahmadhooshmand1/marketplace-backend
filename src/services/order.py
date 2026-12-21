@@ -163,9 +163,13 @@ async def create_order(
 
 
 async def list_my_orders(
-    db: AsyncConnection, user_id: int, limit: int, offset: int
+    db: AsyncConnection,
+    user_id: int,
+    limit: int,
+    offset: int,
+    q: str | None = None,
 ) -> list[dict]:
-    orders = await order_repo.list_orders_by_user(db, user_id, limit, offset)
+    orders = await order_repo.list_orders_by_user(db, user_id, limit, offset, q=q)
     return await _attach_items(db, orders)
 
 
@@ -183,7 +187,11 @@ async def get_my_order(
 
 
 async def list_my_booth_orders(
-    db: AsyncConnection, user_id: int, limit: int, offset: int
+    db: AsyncConnection,
+    user_id: int,
+    limit: int,
+    offset: int,
+    q: str | None = None,
 ) -> list[dict]:
     booths = await booth_repo.get_booths_by_user(db, user_id)
     if not booths:
@@ -192,7 +200,7 @@ async def list_my_booth_orders(
             detail="Booth not found",
         )
     orders = await order_repo.list_orders_by_booth(
-        db, booths[0]["id"], limit, offset
+        db, booths[0]["id"], limit, offset, q=q
     )
     return await _attach_items(db, orders)
 
